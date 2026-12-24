@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { designElements, designs, imageAssets } from "@/db/schema";
 import {
@@ -11,7 +11,11 @@ import {
   resolveStoragePath,
   toStorageKey,
 } from "@/lib/storage";
-import { requireAuth, requireOwnedDesign } from "@/server/auth-guard";
+import {
+  assertStorageKeyOwnership,
+  requireAuth,
+  requireOwnedDesign,
+} from "@/server/auth-guard";
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/png",
@@ -43,6 +47,11 @@ export async function createDesignAction(input: CreateDesignInput) {
   if (input.canvasWidth <= 0 || input.canvasHeight <= 0) {
     throw new Error("Canvas dimensions must be positive integers.");
   }
+
+  // Enforce storage key ownership so a user cannot bind another user's background (Principle II)
+  assertStorageKeyOwnership(input.backgroundUrl, session.user.id, [
+    "backgrounds",
+  ]);
 
   const now = new Date();
   const [created] = await db
@@ -92,7 +101,7 @@ export async function updateDesignTitleAction(designId: string, title: string) {
       title: cleaned,
       updatedAt: new Date(),
     })
-    .where(eq(designs.id, design.id))
+    .where(and(eq(designs.id, design.id), eq(designs.userId, design.userId)))
     .returning();
 
   return updated;

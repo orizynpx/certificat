@@ -10,8 +10,16 @@ import {
   exportJobs,
   imageAssets,
 } from "@/db/schema";
-import { resolveStorageKey } from "@/lib/storage";
-import { AuthError, requireAuth } from "@/server/auth-guard";
+import {
+  assertStorageKeyOwnership,
+  AuthError,
+  requireAuth,
+} from "@/server/auth-guard";
+import {
+  abortActiveExportsForDesign,
+  DESIGN_DELETED_EXPORT_REASON,
+  removeExportArtifactsForJobs,
+} from "@/server/workers/export-abort";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -22,6 +30,8 @@ export type DeleteDesignResult =
       status: 204;
       deletedDesignId: string;
       removedStorageKeys: string[];
+      abortedExportJobIds: string[];
+      notification: string | null;
     }
   | {
       ok: false;
@@ -37,9 +47,12 @@ function safeRevalidateDashboard() {
   }
 }
 
-async function unlinkStorageKeyIfExists(storageKey: string): Promise<boolean> {
+async function unlinkOwnedStorageKeyIfExists(
+  storageKey: string,
+  userId: string,
+): Promise<boolean> {
   try {
-    const filePath = resolveStorageKey(storageKey);
+    const filePath = assertStorageKeyOwnership(storageKey, userId);
     await fs.unlink(filePath);
     return true;
   } catch (error) {
@@ -81,163 +94,200 @@ async function executeDeleteDesign(
   }
 
   try {
-    const storageKeysToRemove = await db.transaction(async (tx) => {
-      const [design] = await tx
-        .select()
-        .from(designs)
-        .where(and(eq(designs.id, designId), eq(designs.userId, userId)))
-        .for("update")
-        .limit(1);
+    // Immediately abort any in-flight in-memory export workers referencing this design (FR-060)
+    const inMemoryAbortedIds = abortActiveExportsForDesign(
+      designId,
+      DESIGN_DELETED_EXPORT_REASON,
+      userId,
+    );
 
-      if (!design) {
-        throw new AuthError(404, "Design not found.");
-      }
+    const { storageKeysToRemove, linkedJobIds, abortedExportJobIds } =
+      await db.transaction(async (tx) => {
+        const [design] = await tx
+          .select()
+          .from(designs)
+          .where(and(eq(designs.id, designId), eq(designs.userId, userId)))
+          .for("update")
+          .limit(1);
 
-      const keys = new Set<string>();
-      if (design.backgroundUrl) {
-        keys.add(design.backgroundUrl);
-      }
-      if (design.thumbnailUrl) {
-        keys.add(design.thumbnailUrl);
-      }
-
-      // Collect linked export jobs and abort any active ones before cascade delete (FR-060).
-      const linkedJobs = await tx
-        .select({
-          id: exportJobs.id,
-          status: exportJobs.status,
-          archiveUrl: exportJobs.archiveUrl,
-        })
-        .from(exportJobs)
-        .where(
-          and(
-            eq(exportJobs.designId, design.id),
-            eq(exportJobs.userId, userId),
-          ),
-        );
-
-      const activeJobIds = linkedJobs
-        .filter((j) => j.status === "pending" || j.status === "processing")
-        .map((j) => j.id);
-
-      if (activeJobIds.length > 0) {
-        await tx
-          .update(exportJobs)
-          .set({
-            status: "failed",
-            errorMessage: "Export aborted because the design was deleted.",
-            updatedAt: new Date(),
-          })
-          .where(inArray(exportJobs.id, activeJobIds));
-      }
-
-      for (const job of linkedJobs) {
-        if (job.archiveUrl) {
-          keys.add(job.archiveUrl);
+        if (!design) {
+          throw new AuthError(404, "Design not found.");
         }
-      }
 
-      // Identify user-owned image_assets referenced only by this design.
-      const imageElements = await tx
-        .select({ content: designElements.content })
-        .from(designElements)
-        .where(
-          and(
-            eq(designElements.designId, design.id),
-            eq(designElements.type, "image"),
-          ),
-        );
+        const keys = new Set<string>();
+        if (design.backgroundUrl) {
+          keys.add(design.backgroundUrl);
+        }
+        if (design.thumbnailUrl) {
+          keys.add(design.thumbnailUrl);
+        }
 
-      const referencedAssetUrls = Array.from(
-        new Set(
-          imageElements
-            .map((el) => el.content)
-            .filter((val): val is string => Boolean(val)),
-        ),
-      );
-
-      if (referencedAssetUrls.length > 0) {
-        const ownedAssets = await tx
-          .select({ id: imageAssets.id, fileUrl: imageAssets.fileUrl })
-          .from(imageAssets)
+        // Collect linked export jobs and abort any active ones before cascade delete (FR-060).
+        const linkedJobs = await tx
+          .select({
+            id: exportJobs.id,
+            status: exportJobs.status,
+            archiveUrl: exportJobs.archiveUrl,
+          })
+          .from(exportJobs)
           .where(
             and(
-              eq(imageAssets.userId, userId),
-              inArray(imageAssets.fileUrl, referencedAssetUrls),
+              eq(exportJobs.designId, design.id),
+              eq(exportJobs.userId, userId),
             ),
           );
 
-        if (ownedAssets.length > 0) {
-          const ownedUrls = ownedAssets.map((a) => a.fileUrl);
+        const activeJobIds = linkedJobs
+          .filter((j) => j.status === "pending" || j.status === "processing")
+          .map((j) => j.id);
 
-          // Preserve assets still reused by any other design owned by this user (FR-021).
-          const sharedUsages = await tx
-            .select({ content: designElements.content })
-            .from(designElements)
-            .innerJoin(designs, eq(designElements.designId, designs.id))
+        if (activeJobIds.length > 0) {
+          await tx
+            .update(exportJobs)
+            .set({
+              status: "failed",
+              archiveUrl: null,
+              errorMessage: DESIGN_DELETED_EXPORT_REASON,
+              updatedAt: new Date(),
+            })
             .where(
               and(
-                eq(designs.userId, userId),
-                ne(designElements.designId, design.id),
-                eq(designElements.type, "image"),
-                inArray(designElements.content, ownedUrls),
+                eq(exportJobs.userId, userId),
+                inArray(exportJobs.id, activeJobIds),
+              ),
+            );
+        }
+
+        for (const job of linkedJobs) {
+          if (job.archiveUrl) {
+            keys.add(job.archiveUrl);
+          }
+        }
+
+        // Identify user-owned image_assets referenced only by this design.
+        const imageElements = await tx
+          .select({ content: designElements.content })
+          .from(designElements)
+          .where(
+            and(
+              eq(designElements.designId, design.id),
+              eq(designElements.type, "image"),
+            ),
+          );
+
+        const referencedAssetUrls = Array.from(
+          new Set(
+            imageElements
+              .map((el) => el.content)
+              .filter((val): val is string => Boolean(val)),
+          ),
+        );
+
+        if (referencedAssetUrls.length > 0) {
+          const ownedAssets = await tx
+            .select({ id: imageAssets.id, fileUrl: imageAssets.fileUrl })
+            .from(imageAssets)
+            .where(
+              and(
+                eq(imageAssets.userId, userId),
+                inArray(imageAssets.fileUrl, referencedAssetUrls),
               ),
             );
 
-          const sharedUrlSet = new Set(
-            sharedUsages
-              .map((row) => row.content)
-              .filter((val): val is string => Boolean(val)),
-          );
+          if (ownedAssets.length > 0) {
+            const ownedUrls = ownedAssets.map((a) => a.fileUrl);
 
-          const orphanedAssets = ownedAssets.filter(
-            (asset) => !sharedUrlSet.has(asset.fileUrl),
-          );
-
-          if (orphanedAssets.length > 0) {
-            await tx
-              .delete(imageAssets)
+            // Preserve assets still reused by any other design owned by this user (FR-021).
+            const sharedUsages = await tx
+              .select({ content: designElements.content })
+              .from(designElements)
+              .innerJoin(designs, eq(designElements.designId, designs.id))
               .where(
                 and(
-                  eq(imageAssets.userId, userId),
-                  inArray(
-                    imageAssets.id,
-                    orphanedAssets.map((a) => a.id),
-                  ),
+                  eq(designs.userId, userId),
+                  ne(designElements.designId, design.id),
+                  eq(designElements.type, "image"),
+                  inArray(designElements.content, ownedUrls),
                 ),
               );
 
-            for (const asset of orphanedAssets) {
-              keys.add(asset.fileUrl);
+            const sharedUrlSet = new Set(
+              sharedUsages
+                .map((row) => row.content)
+                .filter((val): val is string => Boolean(val)),
+            );
+
+            const orphanedAssets = ownedAssets.filter(
+              (asset) => !sharedUrlSet.has(asset.fileUrl),
+            );
+
+            if (orphanedAssets.length > 0) {
+              await tx
+                .delete(imageAssets)
+                .where(
+                  and(
+                    eq(imageAssets.userId, userId),
+                    inArray(
+                      imageAssets.id,
+                      orphanedAssets.map((a) => a.id),
+                    ),
+                  ),
+                );
+
+              for (const asset of orphanedAssets) {
+                keys.add(asset.fileUrl);
+              }
             }
           }
         }
-      }
 
-      // Delete the design row; PostgreSQL ON DELETE CASCADE removes design_elements & export_jobs.
-      await tx
-        .delete(designs)
-        .where(and(eq(designs.id, design.id), eq(designs.userId, userId)));
+        // Delete the design row; PostgreSQL ON DELETE CASCADE removes design_elements & export_jobs.
+        await tx
+          .delete(designs)
+          .where(and(eq(designs.id, design.id), eq(designs.userId, userId)));
 
-      return Array.from(keys);
-    });
+        const allAborted = Array.from(
+          new Set([...activeJobIds, ...inMemoryAbortedIds]),
+        );
+
+        return {
+          storageKeysToRemove: Array.from(keys),
+          linkedJobIds: linkedJobs.map((j) => j.id),
+          abortedExportJobIds: allAborted,
+        };
+      });
 
     // Clean up local storage files after the DB transaction commits.
     const removedStorageKeys: string[] = [];
     for (const key of storageKeysToRemove) {
-      const removed = await unlinkStorageKeyIfExists(key);
+      const removed = await unlinkOwnedStorageKeyIfExists(key, userId);
       if (removed) {
         removedStorageKeys.push(key);
       }
     }
 
+    // Also remove any in-flight `.tmp` or `.zip` export artifacts for aborted/linked jobs
+    const allJobIdsToClean = Array.from(
+      new Set([...linkedJobIds, ...abortedExportJobIds]),
+    );
+    await removeExportArtifactsForJobs(userId, allJobIdsToClean).catch(
+      () => undefined,
+    );
+
     safeRevalidateDashboard();
+
+    const notification =
+      abortedExportJobIds.length > 0
+        ? `Design deleted. ${abortedExportJobIds.length} active export ${abortedExportJobIds.length === 1 ? "job was" : "jobs were"} aborted and generated files were removed.`
+        : null;
 
     return {
       ok: true,
       status: 204,
       deletedDesignId: designId,
       removedStorageKeys,
+      abortedExportJobIds,
+      notification,
     };
   } catch (error) {
     if (error instanceof AuthError) {

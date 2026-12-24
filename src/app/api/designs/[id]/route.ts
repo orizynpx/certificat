@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db/client";
 import {
@@ -74,7 +74,7 @@ export async function GET(
     const [touched] = await db
       .update(designs)
       .set({ lastOpenedAt: new Date() })
-      .where(eq(designs.id, design.id))
+      .where(and(eq(designs.id, design.id), eq(designs.userId, design.userId)))
       .returning();
 
     const elements = await db

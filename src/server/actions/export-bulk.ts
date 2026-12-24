@@ -31,16 +31,22 @@ import {
 } from "@/lib/export/bulk-zip";
 import {
   initStorage,
-  resolveStorageKey,
   resolveStoragePath,
   toStorageKey,
 } from "@/lib/storage";
 import {
+  assertStorageKeyOwnership,
   AuthError,
   requireAuth,
   requireOwnedDesign,
   requireOwnedExportJob,
 } from "@/server/auth-guard";
+import {
+  abortActiveExportJob,
+  DATASET_DELETED_EXPORT_REASON,
+  registerActiveExportJob,
+  removeExportArtifactsForJobs,
+} from "@/server/workers/export-abort";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -141,8 +147,18 @@ async function isJobOrDesignDeleted(
 async function runBulkExportWorker(
   ctx: BackgroundBulkExportContext,
 ): Promise<void> {
+  const activeHandle = registerActiveExportJob(
+    ctx.jobId,
+    ctx.designId,
+    ctx.userId,
+  );
   let tempFilePath: string | null = null;
   let finalFilePath: string | null = null;
+
+  const checkShouldAbort = async () => {
+    if (activeHandle.isAborted()) return true;
+    return isJobOrDesignDeleted(ctx.jobId, ctx.designId, ctx.userId);
+  };
 
   try {
     // Transition job from pending -> processing
@@ -162,12 +178,14 @@ async function runBulkExportWorker(
       )
       .returning({ id: exportJobs.id });
 
-    if (!started) {
+    if (!started || activeHandle.isAborted()) {
       // Job was already aborted or deleted before worker started
       return;
     }
 
-    const bgPath = resolveStorageKey(ctx.backgroundUrl);
+    const bgPath = assertStorageKeyOwnership(ctx.backgroundUrl, ctx.userId, [
+      "backgrounds",
+    ]);
     const backgroundBuffer = await fs.readFile(bgPath);
 
     const totalCount = ctx.ephemeralRows.length;
@@ -181,8 +199,8 @@ async function runBulkExportWorker(
       rows: ctx.ephemeralRows,
       format: ctx.format,
       filenamePattern: ctx.filenamePattern,
-      shouldAbort: async () =>
-        isJobOrDesignDeleted(ctx.jobId, ctx.designId, ctx.userId),
+      ownerUserId: ctx.userId,
+      shouldAbort: checkShouldAbort,
       onRowProcessed: async (count) => {
         if (count % progressFlushInterval === 0 || count === totalCount) {
           await db
@@ -210,10 +228,11 @@ async function runBulkExportWorker(
     tempFilePath = `${finalFilePath}.${process.pid}.${Date.now()}.tmp`;
     await fs.writeFile(tempFilePath, zipBuffer);
 
-    // Final check in case design was deleted while compressing the ZIP
-    if (await isJobOrDesignDeleted(ctx.jobId, ctx.designId, ctx.userId)) {
+    // Final check in case design or dataset was deleted while compressing the ZIP
+    if (await checkShouldAbort()) {
       throw new ExportAbortedError(
-        "Export aborted because the design was deleted.",
+        activeHandle.getReason() ??
+          "Export aborted because the design or dataset was deleted.",
       );
     }
 
@@ -242,11 +261,15 @@ async function runBulkExportWorker(
     if (finalFilePath) {
       await fs.unlink(finalFilePath).catch(() => undefined);
     }
+    await removeExportArtifactsForJobs(ctx.userId, [ctx.jobId]).catch(
+      () => undefined,
+    );
 
     const message =
-      error instanceof Error && error.message
+      activeHandle.getReason() ??
+      (error instanceof Error && error.message
         ? error.message
-        : "Bulk export failed due to an unexpected error.";
+        : "Bulk export failed due to an unexpected error.");
 
     try {
       await db
@@ -264,6 +287,7 @@ async function runBulkExportWorker(
       // Ignore if the export_jobs row was already cascade-deleted with the design
     }
   } finally {
+    activeHandle.unregister();
     // Immediately discard all ephemeral recipient row data from server memory (FR-034)
     ctx.ephemeralRows.length = 0;
   }
@@ -520,4 +544,90 @@ export async function listDesignExportJobsAction(
     .limit(20);
 
   return jobs.map(serializeExportJob);
+}
+
+export type AbortExportJobResult =
+  | {
+      ok: true;
+      status: 200;
+      jobId: string;
+      notification: string;
+    }
+  | {
+      ok: false;
+      status: 400 | 401 | 403 | 404 | 500;
+      error: string;
+    };
+
+/**
+ * Aborts a user-owned export job (e.g. when its dataset is removed/cancelled),
+ * marks it `failed` with a clear reason, removes generated/partial archive files,
+ * and returns a user-facing notification (FR-060, T032).
+ */
+export async function abortExportJobAction(
+  jobId: string,
+  reason = DATASET_DELETED_EXPORT_REASON,
+): Promise<AbortExportJobResult> {
+  if (!UUID_REGEX.test(jobId)) {
+    return { ok: false, status: 400, error: "Invalid export job identifier." };
+  }
+
+  try {
+    const session = await requireAuth();
+    const job = await requireOwnedExportJob(jobId, session.user.id);
+    const cleanedReason = reason.trim() || DATASET_DELETED_EXPORT_REASON;
+
+    // Signal active in-memory worker to stop immediately
+    abortActiveExportJob(job.id, cleanedReason, session.user.id);
+
+    await db
+      .update(exportJobs)
+      .set({
+        status: "failed",
+        archiveUrl: null,
+        errorMessage: cleanedReason,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(exportJobs.id, job.id), eq(exportJobs.userId, session.user.id)),
+      );
+
+    if (job.archiveUrl) {
+      try {
+        const absPath = assertStorageKeyOwnership(
+          job.archiveUrl,
+          session.user.id,
+          ["exports"],
+        );
+        await fs.unlink(absPath);
+      } catch {
+        // Ignore ENOENT or already-removed files
+      }
+    }
+
+    await removeExportArtifactsForJobs(session.user.id, [job.id]).catch(
+      () => undefined,
+    );
+
+    return {
+      ok: true,
+      status: 200,
+      jobId: job.id,
+      notification: cleanedReason,
+    };
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return {
+        ok: false,
+        status: error.statusCode,
+        error: error.message,
+      };
+    }
+    console.error("[abortExportJobAction] Failed to abort export job:", error);
+    return {
+      ok: false,
+      status: 500,
+      error: "Failed to abort export job.",
+    };
+  }
 }

@@ -44,6 +44,8 @@ export interface BuildBulkZipInput {
   rows: BulkExportRowPayload[];
   format: ExportFormat;
   filenamePattern: string;
+  /** Owning user ID used to enforce storage key ownership on image overlays (Principle II). */
+  ownerUserId?: string;
   onRowProcessed?: (processedCount: number) => void | Promise<void>;
   shouldAbort?: () => boolean | Promise<boolean>;
 }
@@ -220,6 +222,7 @@ async function prepareStaticImageComposites(
   elements: BulkRenderableElement[],
   canvasWidth: number,
   canvasHeight: number,
+  ownerUserId?: string,
 ): Promise<OverlayOptions[]> {
   const composites: OverlayOptions[] = [];
 
@@ -230,6 +233,15 @@ async function prepareStaticImageComposites(
       const targetHeight = Math.max(1, Math.round(el.height));
       const posX = Math.round(el.posX);
       const posY = Math.round(el.posY);
+
+      if (ownerUserId) {
+        const normalized = el.content.replaceAll("\\", "/").replace(/^\/+/, "");
+        const [category, ownerSegment] = normalized.split("/");
+        if (category !== "assets" || ownerSegment !== ownerUserId) {
+          // Refuse cross-tenant or unauthorized storage keys (Principle II)
+          continue;
+        }
+      }
 
       const assetPath = resolveStorageKey(el.content);
       const assetBuffer = await fs.readFile(assetPath);
@@ -324,6 +336,7 @@ export async function buildBulkExportZip(
     sortedElements,
     safeCanvasWidth,
     safeCanvasHeight,
+    input.ownerUserId,
   );
 
   const baseCanvasPng = await sharp(input.backgroundBuffer)

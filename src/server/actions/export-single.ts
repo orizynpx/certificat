@@ -12,8 +12,10 @@ import {
   type ExportFormat,
 } from "@/db/schema";
 import { measureAndLayoutText } from "@/lib/rendering/text-measurement";
-import { resolveStorageKey } from "@/lib/storage";
-import { requireOwnedDesign } from "@/server/auth-guard";
+import {
+  assertStorageKeyOwnership,
+  requireOwnedDesign,
+} from "@/server/auth-guard";
 
 export interface RenderableElement {
   id?: string;
@@ -135,7 +137,11 @@ export async function renderSingleDesign(
       .orderBy(asc(designElements.zIndex), asc(designElements.createdAt)));
 
   const sortedElements = [...elements].sort((a, b) => a.zIndex - b.zIndex);
-  const bgPath = resolveStorageKey(design.backgroundUrl);
+  const bgPath = assertStorageKeyOwnership(
+    design.backgroundUrl,
+    design.userId,
+    ["backgrounds"],
+  );
   const bgBuffer = await fs.readFile(bgPath);
 
   const composites: OverlayOptions[] = [];
@@ -143,7 +149,9 @@ export async function renderSingleDesign(
   for (const el of sortedElements) {
     if (!el.isVisible || el.type !== "image" || !el.content) continue;
     try {
-      const assetPath = resolveStorageKey(el.content);
+      const assetPath = assertStorageKeyOwnership(el.content, design.userId, [
+        "assets",
+      ]);
       const assetBuffer = await fs.readFile(assetPath);
       const resized = await sharp(assetBuffer)
         .resize(Math.max(1, Math.round(el.width)), Math.max(1, Math.round(el.height)), {

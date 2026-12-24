@@ -52,8 +52,9 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // General feedback banner
+  // General feedback banners
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   async function handleCreateDesign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -165,6 +166,7 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
 
   async function confirmDelete(designId: string) {
     setActionError(null);
+    setActionNotice(null);
     setDeletingId(designId);
     try {
       const result = await deleteDesignAction(designId);
@@ -175,6 +177,9 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
 
       setDesigns((prev) => prev.filter((item) => item.id !== designId));
       setConfirmDeleteId(null);
+      if (result.notification) {
+        setActionNotice(result.notification);
+      }
       router.refresh();
     } catch {
       setActionError("Failed to delete design.");
@@ -288,6 +293,22 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
             </button>
           </div>
         </form>
+      ) : null}
+
+      {actionNotice ? (
+        <div
+          role="status"
+          className="flex items-center justify-between rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <span>{actionNotice}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-xs font-medium underline"
+          >
+            Dismiss
+          </button>
+        </div>
       ) : null}
 
       {actionError ? (
