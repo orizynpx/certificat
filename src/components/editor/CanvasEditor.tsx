@@ -10,6 +10,7 @@ import type {
   TextVerticalAlign,
 } from "@/db/schema";
 import { ExportModal } from "@/components/export/ExportModal";
+import { ExportStatusModal } from "@/components/export/ExportStatusModal";
 import { measureAndLayoutText } from "@/lib/rendering/text-measurement";
 import { autoSaveDesignAction } from "@/server/actions/auto-save";
 
@@ -84,6 +85,10 @@ export function CanvasEditor({
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [bulkExportOpen, setBulkExportOpen] = useState(false);
+  const [exportStatusOpen, setExportStatusOpen] = useState(false);
+  const [trackedExportJobId, setTrackedExportJobId] = useState<string | null>(
+    null,
+  );
 
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "dirty" | "saving" | "saved" | "error" | "conflict"
@@ -469,6 +474,13 @@ export function CanvasEditor({
           >
             Bulk Export (ZIP)
           </button>
+          <button
+            type="button"
+            onClick={() => setExportStatusOpen(true)}
+            className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          >
+            Export Jobs
+          </button>
         </div>
       </div>
 
@@ -846,6 +858,17 @@ export function CanvasEditor({
         designId={designId}
         designTitle={designTitle}
         placeholderKeys={placeholderKeys}
+        onJobStarted={({ jobId }) => {
+          setTrackedExportJobId(jobId);
+        }}
+      />
+
+      <ExportStatusModal
+        open={exportStatusOpen}
+        onClose={() => setExportStatusOpen(false)}
+        jobId={trackedExportJobId}
+        designId={designId}
+        designTitle={designTitle}
       />
     </div>
   );

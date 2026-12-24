@@ -122,9 +122,9 @@
 
 **Independent Test**: Start bulk export, monitor status/progress, test server restart job recovery, and verify expired archive cleanup.
 
-- [ ] T028 [P] [US6] Implement export job status polling and progress UI in `src/components/export/ExportStatusModal.tsx` per `spec.md` (FR-048–FR-049)
-- [ ] T029 [US6] Implement startup recovery utility in `src/server/workers/recovery.ts` marking stuck "processing" jobs as failed per `spec.md` (FR-056)
-- [ ] T030 [US6] Implement scheduled retention cleanup cron/utility in `src/server/workers/cleanup.ts` removing expired export archives (`expires_at` past) and orphaned storage files per `spec.md` (FR-051)
+- [x] T028 [P] [US6] Implement export job status polling and progress UI in `src/components/export/ExportStatusModal.tsx` per `spec.md` (FR-048–FR-049)
+- [x] T029 [US6] Implement startup recovery utility in `src/server/workers/recovery.ts` marking stuck "processing" jobs as failed per `spec.md` (FR-056)
+- [x] T030 [US6] Implement scheduled retention cleanup cron/utility in `src/server/workers/cleanup.ts` removing expired export archives (`expires_at` past) and orphaned storage files per `spec.md` (FR-051)
 
 **Checkpoint**: User Story 6 fully functional and testable independently
 
@@ -169,3 +169,16 @@
 - [ ] T035 Add automated unit and integration tests (Vitest) covering server-side ownership enforcement in `src/server/auth-guard.ts` and all 5 overflow modes in `src/lib/rendering/text-measurement.ts` under `tests/integration/` and `tests/unit/` per Constitution II & V (missing)
 - [ ] T036 Implement authenticated storage serving route `src/app/api/storage/[...key]/route.ts` (enforcing user ownership) and editor page `src/app/(dashboard)/designs/[id]/page.tsx` wiring `CanvasEditor` to persisted designs per US2/AC1-AC4 (partial)
 - [ ] T037 Replace default Next.js landing page in `src/app/page.tsx` with CertifiCat entry/redirect to `/dashboard` or `/sign-in` per US1/AC3 (partial)
+
+---
+
+## Phase 11: Convergence
+
+- [ ] T038 CRITICAL: Wire `measureTextWithFontFallback`, `createUserCustomFontLoader`, identical custom font byte loading (`@font-face` in backend SVG and browser `FontFace`), and `overflow_behavior`/`maxLines` forwarding across `src/server/actions/export-single.ts`, `src/lib/export/bulk-zip.ts`, `src/lib/rendering/thumbnail.ts`, and `src/components/editor/CanvasEditor.tsx` per Constitution V & FR-041/FR-045/FR-057 (contradicts)
+- [ ] T039 Implement `GET`/`POST /api/images` (`src/app/api/images/route.ts`) with binary PNG/JPEG header validation and replace the raw URL input in `src/components/editor/CanvasEditor.tsx` with file upload and user-owned reusable `image_assets` picker per FR-021/FR-022 & contracts/api-spec.md (contradicts)
+- [ ] T040 Align transactional mailer and base URL environment variable resolution in `src/lib/mailer.ts`, `src/lib/auth.ts`, and `src/lib/auth-client.ts` to read `AUTH_MAILER_*` and `NEXT_PUBLIC_BASE_URL` (with fallback to `SMTP_*` and `NEXT_PUBLIC_APP_URL`) per FR-004 & quickstart.md (contradicts)
+- [ ] T041 Add inspector controls in `src/components/editor/CanvasEditor.tsx` for layer stacking order (`zIndex`), lock (`isLocked`), visibility (`isVisible`), built-in/custom font picker with `.ttf`/`.woff2` upload, `minFontSizePx`, and `maxLines` per FR-025 & FR-041/FR-044 (missing)
+- [ ] T042 Add ephemeral dataset attachment and row-stepper preview controls in `src/components/editor/CanvasEditor.tsx` so users can step through dataset rows live on the canvas per FR-029 (missing)
+- [ ] T043 Generate and persist an initial ~400px JPEG preview thumbnail via `generateAndSaveDesignThumbnail` on design creation in `src/app/api/designs/route.ts` per FR-014 & US3/AC1 (partial)
+- [ ] T044 Wire startup stuck-job recovery and scheduled retention cleanup in `src/instrumentation.ts`, and add `Dockerfile`, `.dockerignore`, and `app` + dev mail-catcher services mounting `certificat_storage` in `compose.yaml` per Constitution I, FR-054/FR-059 & plan.md (missing)
+- [ ] T045 Fix stale `elements` closure during pointer drag and add direct on-canvas resize handles in `src/components/editor/CanvasEditor.tsx` per FR-023 & US2/AC2 (partial)
