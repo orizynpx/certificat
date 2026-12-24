@@ -108,9 +108,9 @@
 
 **Independent Test**: Upload custom font, apply overflow modes, test center/middle alignment anchoring and font fallback behavior.
 
-- [ ] T025 [P] [US5] Implement custom font upload action and storage in `src/server/actions/fonts.ts` citing `data-model.md` (`custom_fonts` fields: `id`, `user_id`, `name`, `file_url`) per `spec.md` (FR-038–FR-039)
-- [ ] T026 [US5] Implement font loading and shared text measurement handling with fallback behavior in `src/lib/rendering/font-loader.ts` per Principle V and `spec.md` (FR-054)
-- [ ] T027 [US5] Implement center/middle alignment bounding-box center anchoring and 5 overflow behavior modes in `src/lib/rendering/overflow.ts` per Principle V and `spec.md` (FR-041)
+- [x] T025 [P] [US5] Implement custom font upload action and storage in `src/server/actions/fonts.ts` citing `data-model.md` (`custom_fonts` fields: `id`, `user_id`, `name`, `file_url`) per `spec.md` (FR-038–FR-039)
+- [x] T026 [US5] Implement font loading and shared text measurement handling with fallback behavior in `src/lib/rendering/font-loader.ts` per Principle V and `spec.md` (FR-054)
+- [x] T027 [US5] Implement center/middle alignment bounding-box center anchoring and 5 overflow behavior modes in `src/lib/rendering/overflow.ts` per Principle V and `spec.md` (FR-041)
 
 **Checkpoint**: User Story 5 fully functional and testable independently
 
