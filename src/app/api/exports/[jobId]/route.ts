@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getExportJobStatusAction } from "@/server/actions/export-bulk";
+import {
+  abortExportJobAction,
+  getExportJobStatusAction,
+} from "@/server/actions/export-bulk";
 import { AuthError } from "@/server/auth-guard";
 
 /**
@@ -45,4 +48,35 @@ export async function GET(
       { status: 500 },
     );
   }
+}
+
+/**
+ * Aborts a running/pending user-owned export job (e.g. dataset removed),
+ * marks it failed with a clear reason, and deletes any generated files (FR-060).
+ */
+export async function DELETE(
+  request: Request,
+  context: RouteContext<"/api/exports/[jobId]">,
+) {
+  const { jobId } = await context.params;
+  const body = (await request.json().catch(() => null)) as {
+    reason?: string;
+  } | null;
+
+  const result = await abortExportJobAction(jobId, body?.reason);
+  if (!result.ok) {
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
+  }
+
+  return NextResponse.json(
+    {
+      id: result.jobId,
+      status: "failed",
+      notification: result.notification,
+    },
+    { status: 200 },
+  );
 }

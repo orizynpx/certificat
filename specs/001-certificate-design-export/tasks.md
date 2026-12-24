@@ -134,9 +134,9 @@
 
 **Purpose**: Documentation updates, security hardening, quickstart test verification, and final integration testing.
 
-- [ ] T031 [P] Verify all database operations and storage endpoints enforce server-side ownership checks per Principle II
-- [ ] T032 [P] Implement cleanup handling when designs or datasets are deleted while exports run per `spec.md` (FR-057)
-- [ ] T033 Run quickstart validation scenarios from `specs/001-certificate-design-export/quickstart.md` end-to-end
+- [x] T031 [P] Verify all database operations and storage endpoints enforce server-side ownership checks per Principle II
+- [x] T032 [P] Implement cleanup handling when designs or datasets are deleted while exports run per `spec.md` (FR-057)
+- [x] T033 Run quickstart validation scenarios from `specs/001-certificate-design-export/quickstart.md` end-to-end
 
 ---
 

@@ -11,7 +11,11 @@ import {
   type DesignElementType,
 } from "@/db/schema";
 import { generateAndSaveDesignThumbnail } from "@/lib/rendering/thumbnail";
-import { AuthError, requireAuth } from "@/server/auth-guard";
+import {
+  assertStorageKeyOwnership,
+  AuthError,
+  requireAuth,
+} from "@/server/auth-guard";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -242,6 +246,19 @@ async function executeAutoSaveDesign(
         input.elements,
         nextUpdatedAt,
       );
+
+      // Enforce server-side ownership of any local storage image overlay keys (Principle II)
+      for (const row of normalizedRows) {
+        if (
+          row.type === "image" &&
+          row.content &&
+          !row.content.startsWith("http://") &&
+          !row.content.startsWith("https://") &&
+          !row.content.startsWith("data:")
+        ) {
+          assertStorageKeyOwnership(row.content, userId, ["assets"]);
+        }
+      }
 
       const incomingIds = normalizedRows.map((row) => row.id);
 

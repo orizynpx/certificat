@@ -8,8 +8,10 @@ import {
 } from "@/components/dashboard/DashboardClient";
 import { db } from "@/db/client";
 import { designs } from "@/db/schema";
-import { resolveStorageKey } from "@/lib/storage";
-import { getCurrentSession } from "@/server/auth-guard";
+import {
+  assertStorageKeyOwnership,
+  getCurrentSession,
+} from "@/server/auth-guard";
 
 export const metadata = {
   title: "Dashboard",
@@ -17,6 +19,7 @@ export const metadata = {
 
 async function loadThumbnailDataUrl(
   thumbnailUrl: string | null,
+  ownerUserId: string,
 ): Promise<string | null> {
   if (!thumbnailUrl) return null;
 
@@ -29,7 +32,9 @@ async function loadThumbnailDataUrl(
   }
 
   try {
-    const filePath = resolveStorageKey(thumbnailUrl);
+    const filePath = assertStorageKeyOwnership(thumbnailUrl, ownerUserId, [
+      "thumbnails",
+    ]);
     const bytes = await fs.readFile(filePath);
     return `data:image/jpeg;base64,${bytes.toString("base64")}`;
   } catch {
@@ -55,7 +60,10 @@ async function DashboardContent() {
       title: design.title,
       canvasWidth: design.canvasWidth,
       canvasHeight: design.canvasHeight,
-      thumbnailDataUrl: await loadThumbnailDataUrl(design.thumbnailUrl),
+      thumbnailDataUrl: await loadThumbnailDataUrl(
+        design.thumbnailUrl,
+        session.user.id,
+      ),
       updatedAt: design.updatedAt.toISOString(),
       lastOpenedAt: design.lastOpenedAt.toISOString(),
       createdAt: design.createdAt.toISOString(),

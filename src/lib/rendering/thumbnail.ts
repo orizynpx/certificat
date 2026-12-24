@@ -12,10 +12,10 @@ import {
 import { measureAndLayoutText } from "@/lib/rendering/text-measurement";
 import {
   initStorage,
-  resolveStorageKey,
   resolveStoragePath,
   toStorageKey,
 } from "@/lib/storage";
+import { assertStorageKeyOwnership } from "@/server/auth-guard";
 
 export const THUMBNAIL_MAX_DIMENSION_PX = 400;
 export const THUMBNAIL_JPEG_QUALITY = 80;
@@ -38,6 +38,7 @@ export interface GenerateThumbnailOptions {
   maxDimensionPx?: number;
   quality?: number;
   sampleData?: Record<string, string>;
+  ownerUserId?: string;
 }
 
 export interface GeneratedThumbnailBuffer {
@@ -134,6 +135,7 @@ async function prepareImageOverlayComposite(
   el: ThumbnailRenderableElement,
   canvasWidth: number,
   canvasHeight: number,
+  ownerUserId?: string,
 ): Promise<OverlayOptions | null> {
   if (!el.content) return null;
 
@@ -142,7 +144,11 @@ async function prepareImageOverlayComposite(
   const posX = Math.round(el.posX);
   const posY = Math.round(el.posY);
 
-  const assetPath = resolveStorageKey(el.content);
+  const assetPath = ownerUserId
+    ? assertStorageKeyOwnership(el.content, ownerUserId, ["assets"])
+    : assertStorageKeyOwnership(el.content, el.content.split("/")[1] ?? "", [
+        "assets",
+      ]);
   const assetBuffer = await fs.readFile(assetPath);
 
   let overlayPipeline = sharp(assetBuffer).resize(targetWidth, targetHeight, {
@@ -238,6 +244,7 @@ export async function generateThumbnailBuffer(
           el,
           safeCanvasWidth,
           safeCanvasHeight,
+          options.ownerUserId,
         );
         if (composite) {
           composites.push(composite);
@@ -293,7 +300,9 @@ export async function generateThumbnailBuffer(
 export async function generateAndSaveDesignThumbnail(
   input: GenerateAndSaveThumbnailInput,
 ): Promise<{ thumbnailUrl: string; width: number; height: number }> {
-  const bgPath = resolveStorageKey(input.backgroundUrl);
+  const bgPath = assertStorageKeyOwnership(input.backgroundUrl, input.userId, [
+    "backgrounds",
+  ]);
   const bgBuffer = await fs.readFile(bgPath);
 
   const rendered = await generateThumbnailBuffer(
@@ -301,7 +310,10 @@ export async function generateAndSaveDesignThumbnail(
     input.canvasWidth,
     input.canvasHeight,
     input.elements,
-    input.options,
+    {
+      ...input.options,
+      ownerUserId: input.userId,
+    },
   );
 
   await initStorage();
