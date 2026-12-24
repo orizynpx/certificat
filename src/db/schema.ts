@@ -22,10 +22,17 @@ export type TextOverflowMode =
 export type TextHorizontalAlign = "left" | "center" | "right";
 export type TextVerticalAlign = "top" | "middle" | "bottom";
 
+export interface TextOverflowBehaviorConfig {
+  mode: TextOverflowMode;
+  min_font_size_px?: number;
+  max_lines?: number;
+}
+
 export interface DesignElementStyles {
   fontFamily?: string;
   fontSizePx?: number;
   minFontSizePx?: number;
+  maxLines?: number;
   fontWeight?: number | string;
   fontStyle?: "normal" | "italic";
   color?: string;
@@ -34,6 +41,7 @@ export interface DesignElementStyles {
   textAlign?: TextHorizontalAlign;
   verticalAlign?: TextVerticalAlign;
   overflowMode?: TextOverflowMode;
+  overflow_behavior?: TextOverflowBehaviorConfig;
   opacity?: number;
   objectFit?: "contain" | "cover" | "fill";
 }
