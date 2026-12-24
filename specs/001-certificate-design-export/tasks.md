@@ -20,9 +20,9 @@
 
 **Purpose**: Project initialization, database setup, and storage directory structure per `plan.md` and `research.md`.
 
-- [ ] T001 Initialize Next.js App Router project structure with TypeScript, Tailwind, and Drizzle ORM per `plan.md`
-- [ ] T002 [P] Configure database connection client in `src/db/client.ts` referencing `data-model.md` and environment variables
-- [ ] T003 [P] Create local Docker Named Volume storage initialization utility in `src/lib/storage.ts` for template backgrounds, thumbnails, custom fonts, image assets, and export archives per `research.md`
+- [x] T001 Initialize Next.js App Router project structure with TypeScript, Tailwind, and Drizzle ORM per `plan.md`
+- [x] T002 [P] Configure database connection client in `src/db/client.ts` referencing `data-model.md` and environment variables
+- [x] T003 [P] Create local Docker Named Volume storage initialization utility in `src/lib/storage.ts` for template backgrounds, thumbnails, custom fonts, image assets, and export archives per `research.md`
 
 ---
 
