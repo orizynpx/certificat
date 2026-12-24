@@ -93,10 +93,10 @@
 
 **Independent Test**: Upload CSV and paste text rows, map columns, run bulk export, verify ZIP output, and confirm zero rows in database.
 
-- [ ] T021 [P] [US4] Implement ephemeral in-memory dataset parser for CSV/TXT uploads and pasted newline-separated text blocks (with comma/tab/pipe delimiter splitting) in `src/lib/datasets/parser.ts` per `spec.md` (FR-031–FR-033, FR-058)
-- [ ] T022 [P] [US4] Implement dataset row/column count validation and mismatch notification utility in `src/lib/datasets/validator.ts` per `spec.md` (FR-059–FR-060)
-- [ ] T023 [US4] Build export configuration UI in `src/components/export/ExportModal.tsx` supporting dataset upload, text paste, delimiter selection, and placeholder header mapping
-- [ ] T024 [US4] Implement asynchronous `export_jobs` worker and ZIP packaging utility using `jszip` in `src/server/actions/export-bulk.ts` citing `data-model.md` (`export_jobs` fields: `id`, `user_id`, `design_id`, `format`, `status`, `processed_count`, `total_count`, `filename_pattern`, `archive_url`, `expires_at`) per Principle VII
+- [x] T021 [P] [US4] Implement ephemeral in-memory dataset parser for CSV/TXT uploads and pasted newline-separated text blocks (with comma/tab/pipe delimiter splitting) in `src/lib/datasets/parser.ts` per `spec.md` (FR-031–FR-033, FR-058)
+- [x] T022 [P] [US4] Implement dataset row/column count validation and mismatch notification utility in `src/lib/datasets/validator.ts` per `spec.md` (FR-059–FR-060)
+- [x] T023 [US4] Build export configuration UI in `src/components/export/ExportModal.tsx` supporting dataset upload, text paste, delimiter selection, and placeholder header mapping
+- [x] T024 [US4] Implement asynchronous `export_jobs` worker and ZIP packaging utility using `jszip` in `src/server/actions/export-bulk.ts` citing `data-model.md` (`export_jobs` fields: `id`, `user_id`, `design_id`, `format`, `status`, `processed_count`, `total_count`, `filename_pattern`, `archive_url`, `expires_at`) per Principle VII
 
 **Checkpoint**: User Story 4 fully functional and testable independently
 
