@@ -77,11 +77,11 @@
 
 **Independent Test**: Create designs, view dashboard, edit design, test concurrent tab save rejection, and delete design.
 
-- [ ] T016 [P] [US3] Implement design listing and dashboard UI in `src/app/(dashboard)/dashboard/page.tsx` displaying titles, thumbnails, and `last_opened_at` per `spec.md` (FR-014)
-- [ ] T017 [US3] Implement debounced auto-save and batched `design_elements` transaction upsert in `src/server/actions/auto-save.ts` citing `data-model.md` (`design_elements` fields: `design_id`, `type`, `field_key`, `pos_x`, `pos_y`, `width`, `height`, `rotation`, `z_index`, `styles`) per Principle VI
-- [ ] T018 [US3] Implement ~400px JPEG thumbnail generation and update to `designs.thumbnail_url` in `src/lib/rendering/thumbnail.ts` per Principle VI
-- [ ] T019 [US3] Implement optimistic concurrency version check (`updated_at`) returning 409 conflict and reload prompt on concurrent tab saves in `src/server/actions/auto-save.ts` per `spec.md` (FR-019)
-- [ ] T020 [US3] Implement design deletion action in `src/server/actions/delete-design.ts` cascade-deleting elements, assets, and storage files per `spec.md` (FR-016)
+- [x] T016 [P] [US3] Implement design listing and dashboard UI in `src/app/(dashboard)/dashboard/page.tsx` displaying titles, thumbnails, and `last_opened_at` per `spec.md` (FR-014)
+- [x] T017 [US3] Implement debounced auto-save and batched `design_elements` transaction upsert in `src/server/actions/auto-save.ts` citing `data-model.md` (`design_elements` fields: `design_id`, `type`, `field_key`, `pos_x`, `pos_y`, `width`, `height`, `rotation`, `z_index`, `styles`) per Principle VI
+- [x] T018 [US3] Implement ~400px JPEG thumbnail generation and update to `designs.thumbnail_url` in `src/lib/rendering/thumbnail.ts` per Principle VI
+- [x] T019 [US3] Implement optimistic concurrency version check (`updated_at`) returning 409 conflict and reload prompt on concurrent tab saves in `src/server/actions/auto-save.ts` per `spec.md` (FR-019)
+- [x] T020 [US3] Implement design deletion action in `src/server/actions/delete-design.ts` cascade-deleting elements, assets, and storage files per `spec.md` (FR-016)
 
 **Checkpoint**: User Story 3 fully functional and testable independently
 
