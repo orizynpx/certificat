@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool, type PoolConfig } from "pg";
+import * as schema from "./schema";
 
 /**
  * PostgreSQL + Drizzle ORM database client.
@@ -61,7 +62,7 @@ if (process.env.NODE_ENV !== "production") {
 /**
  * Drizzle ORM client bound to the shared PostgreSQL pool.
  */
-export const db = drizzle(pool);
+export const db = drizzle(pool, { schema });
 
 export type Database = typeof db;
 

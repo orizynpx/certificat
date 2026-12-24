@@ -32,11 +32,11 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004 Setup database schema and migration scripts in `src/db/schema.ts` defining `users`, `designs`, `design_elements`, `custom_fonts`, `image_assets`, and `export_jobs` per `data-model.md`
-- [ ] T005 [P] Configure Better Auth server and client integration in `src/lib/auth.ts` and `src/app/api/auth/[...all]/route.ts` with email/password, email verification, and password reset via transactional mailer per `spec.md` (FR-001–FR-005)
-- [ ] T006 [P] Implement server-side ownership enforcement middleware / helper in `src/server/auth-guard.ts` enforcing Principle II for all resource lookups
-- [ ] T007 Implement shared deterministic text measurement and layout engine in `src/lib/rendering/text-measurement.ts` satisfying `(text, width, height, styles) -> { finalFontSize, lines[] }` and 5 overflow modes per Principle V
-- [ ] T008 Configure application routing and error handling layout in `src/app/layout.tsx` and `src/app/error.tsx`
+- [x] T004 Setup database schema and migration scripts in `src/db/schema.ts` defining `users`, `designs`, `design_elements`, `custom_fonts`, `image_assets`, and `export_jobs` per `data-model.md`
+- [x] T005 [P] Configure Better Auth server and client integration in `src/lib/auth.ts` and `src/app/api/auth/[...all]/route.ts` with email/password, email verification, and password reset via transactional mailer per `spec.md` (FR-001–FR-005)
+- [x] T006 [P] Implement server-side ownership enforcement middleware / helper in `src/server/auth-guard.ts` enforcing Principle II for all resource lookups
+- [x] T007 Implement shared deterministic text measurement and layout engine in `src/lib/rendering/text-measurement.ts` satisfying `(text, width, height, styles) -> { finalFontSize, lines[] }` and 5 overflow modes per Principle V
+- [x] T008 Configure application routing and error handling layout in `src/app/layout.tsx` and `src/app/error.tsx`
 
 **Checkpoint**: Foundation ready - user story implementation can now begin in parallel
 
