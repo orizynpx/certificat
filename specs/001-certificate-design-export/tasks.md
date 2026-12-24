@@ -62,10 +62,10 @@
 
 **Independent Test**: Upload background, add bound placeholder, enter preview value, export single PNG and verify visual match.
 
-- [ ] T012 [P] [US2] Create Drizzle models and server actions for `designs` and `image_assets` in `src/server/actions/designs.ts` citing `data-model.md` (`designs.id`, `designs.user_id`, `designs.title`, `designs.background_url`, `designs.canvas_width`, `designs.canvas_height`, `image_assets.file_url`)
-- [ ] T013 [P] [US2] Implement design creation and background upload route in `src/app/api/designs/route.ts` validating PNG/JPEG formats per `spec.md` (FR-010–FR-012)
-- [ ] T014 [US2] Build canvas editor core component and toolbars in `src/components/editor/CanvasEditor.tsx` handling intrinsic pixel coordinate scaling per Principle IV
-- [ ] T015 [US2] Implement single-item export rendering action and endpoint in `src/server/actions/export-single.ts` producing PNG, JPEG, and PDF at intrinsic canvas dimensions or 96 DPI per `spec.md` (FR-043–FR-044)
+- [x] T012 [P] [US2] Create Drizzle models and server actions for `designs` and `image_assets` in `src/server/actions/designs.ts` citing `data-model.md` (`designs.id`, `designs.user_id`, `designs.title`, `designs.background_url`, `designs.canvas_width`, `designs.canvas_height`, `image_assets.file_url`)
+- [x] T013 [P] [US2] Implement design creation and background upload route in `src/app/api/designs/route.ts` validating PNG/JPEG formats per `spec.md` (FR-010–FR-012)
+- [x] T014 [US2] Build canvas editor core component and toolbars in `src/components/editor/CanvasEditor.tsx` handling intrinsic pixel coordinate scaling per Principle IV
+- [x] T015 [US2] Implement single-item export rendering action and endpoint in `src/server/actions/export-single.ts` producing PNG, JPEG, and PDF at intrinsic canvas dimensions or 96 DPI per `spec.md` (FR-043–FR-044)
 
 **Checkpoint**: User Story 2 fully functional and testable independently
 
