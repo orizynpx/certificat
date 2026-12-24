@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   DesignElementStyles,
   DesignElementType,
@@ -10,6 +10,9 @@ import type {
   TextVerticalAlign,
 } from "@/db/schema";
 import { measureAndLayoutText } from "@/lib/rendering/text-measurement";
+import { autoSaveDesignAction } from "@/server/actions/auto-save";
+
+const AUTO_SAVE_DEBOUNCE_MS = 1500;
 
 export interface EditorElement {
   id: string;
@@ -34,7 +37,10 @@ export interface CanvasEditorProps {
   canvasWidth: number;
   canvasHeight: number;
   initialElements?: EditorElement[];
+  initialUpdatedAt?: string;
+  autoSaveEnabled?: boolean;
   onElementsChange?: (elements: EditorElement[]) => void;
+  onSaved?: (saved: { updatedAt: string; thumbnailUrl: string | null }) => void;
 }
 
 const DEFAULT_TEXT_STYLES: DesignElementStyles = {
@@ -58,8 +64,14 @@ export function CanvasEditor({
   canvasWidth,
   canvasHeight,
   initialElements = [],
+  initialUpdatedAt,
+  autoSaveEnabled,
   onElementsChange,
+  onSaved,
 }: CanvasEditorProps) {
+  const isAutoSaveActive = autoSaveEnabled ?? Boolean(initialUpdatedAt);
+
+  const [designTitle, setDesignTitle] = useState(title);
   const [elements, setElements] = useState<EditorElement[]>(initialElements);
   const [selectedId, setSelectedId] = useState<string | null>(
     initialElements[0]?.id ?? null,
@@ -71,8 +83,143 @@ export function CanvasEditor({
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  const [saveStatus, setSaveStatus] = useState<
+    "idle" | "dirty" | "saving" | "saved" | "error" | "conflict"
+  >(isAutoSaveActive ? "saved" : "idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+
+  const expectedUpdatedAtRef = useRef<string | null>(initialUpdatedAt ?? null);
+  const latestElementsRef = useRef<EditorElement[]>(initialElements);
+  const latestTitleRef = useRef<string>(title);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveInFlightRef = useRef(false);
+  const needsFollowUpSaveRef = useRef(false);
+  const hasConflictRef = useRef(false);
+
   const stageWrapperRef = useRef<HTMLDivElement | null>(null);
   const [stageWidth, setStageWidth] = useState<number>(800);
+
+  const flushAutoSave = useCallback(async () => {
+    if (
+      !isAutoSaveActive ||
+      hasConflictRef.current ||
+      !expectedUpdatedAtRef.current
+    ) {
+      return;
+    }
+
+    if (saveInFlightRef.current) {
+      needsFollowUpSaveRef.current = true;
+      return;
+    }
+
+    saveInFlightRef.current = true;
+    try {
+      do {
+        needsFollowUpSaveRef.current = false;
+        const expectedUpdatedAt = expectedUpdatedAtRef.current;
+        if (hasConflictRef.current || !expectedUpdatedAt) {
+          break;
+        }
+
+        setSaveStatus("saving");
+        setSaveError(null);
+
+        const result = await autoSaveDesignAction({
+          designId,
+          title: latestTitleRef.current.trim() || "Untitled Design",
+          expectedUpdatedAt,
+          elements: latestElementsRef.current,
+        });
+
+        if (result.ok) {
+          const nextUpdatedAt =
+            result.design.updatedAt instanceof Date
+              ? result.design.updatedAt.toISOString()
+              : String(result.design.updatedAt);
+          expectedUpdatedAtRef.current = nextUpdatedAt;
+          onSaved?.({
+            updatedAt: nextUpdatedAt,
+            thumbnailUrl: result.design.thumbnailUrl,
+          });
+          if (!needsFollowUpSaveRef.current) {
+            setSaveStatus("saved");
+          }
+        } else if (result.status === 409) {
+          hasConflictRef.current = true;
+          needsFollowUpSaveRef.current = false;
+          if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+          }
+          setSaveStatus("conflict");
+          setConflictMessage(result.error);
+          break;
+        } else {
+          needsFollowUpSaveRef.current = false;
+          setSaveStatus("error");
+          setSaveError(result.error);
+          break;
+        }
+      } while (needsFollowUpSaveRef.current);
+    } catch {
+      needsFollowUpSaveRef.current = false;
+      setSaveStatus("error");
+      setSaveError("Failed to auto-save changes.");
+    } finally {
+      saveInFlightRef.current = false;
+    }
+  }, [designId, isAutoSaveActive, onSaved]);
+
+  const scheduleAutoSave = useCallback(
+    (nextElements: EditorElement[], nextTitle: string) => {
+      latestElementsRef.current = nextElements;
+      latestTitleRef.current = nextTitle;
+
+      if (
+        !isAutoSaveActive ||
+        hasConflictRef.current ||
+        !expectedUpdatedAtRef.current
+      ) {
+        return;
+      }
+
+      setSaveStatus("dirty");
+      setSaveError(null);
+
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+
+      debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
+        void flushAutoSave();
+      }, AUTO_SAVE_DEBOUNCE_MS);
+    },
+    [flushAutoSave, isAutoSaveActive],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (saveStatus !== "dirty" && saveStatus !== "saving") {
+      return;
+    }
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [saveStatus]);
 
   useEffect(() => {
     const node = stageWrapperRef.current;
@@ -111,6 +258,12 @@ export function CanvasEditor({
   function commitElements(next: EditorElement[]) {
     setElements(next);
     onElementsChange?.(next);
+    scheduleAutoSave(next, latestTitleRef.current);
+  }
+
+  function handleTitleChange(nextTitle: string) {
+    setDesignTitle(nextTitle);
+    scheduleAutoSave(latestElementsRef.current, nextTitle);
   }
 
   function addElement(type: DesignElementType) {
@@ -214,7 +367,7 @@ export function CanvasEditor({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${title.replace(/[^a-z0-9-_]+/gi, "_")}.${exportFormat}`;
+      link.download = `${designTitle.replace(/[^a-z0-9-_]+/gi, "_")}.${exportFormat}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -233,28 +386,56 @@ export function CanvasEditor({
       {/* Top Editor Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-2 text-sm font-semibold">{title}</span>
+          <input
+            type="text"
+            aria-label="Design title"
+            value={designTitle}
+            onChange={(e) => handleTitleChange(e.target.value)}
+            disabled={saveStatus === "conflict"}
+            className="mr-1 w-44 rounded border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold hover:border-neutral-300 focus:border-neutral-900 focus:outline-none disabled:opacity-60 dark:hover:border-neutral-700 dark:focus:border-neutral-100"
+          />
           <span className="rounded bg-neutral-100 px-2 py-0.5 font-mono text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
             {canvasWidth} × {canvasHeight} px
           </span>
+          {isAutoSaveActive ? (
+            <span
+              aria-live="polite"
+              className="rounded px-2 py-0.5 text-xs font-medium text-neutral-500 dark:text-neutral-400"
+            >
+              {saveStatus === "saving"
+                ? "Saving..."
+                : saveStatus === "dirty"
+                  ? "Unsaved changes"
+                  : saveStatus === "saved"
+                    ? "Saved"
+                    : saveStatus === "conflict"
+                      ? "Conflict — reload required"
+                      : saveStatus === "error"
+                        ? "Save failed"
+                        : null}
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => addElement("placeholder")}
-            className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900"
+            disabled={saveStatus === "conflict"}
+            className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
           >
             + Placeholder
           </button>
           <button
             type="button"
             onClick={() => addElement("static_text")}
-            className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            disabled={saveStatus === "conflict"}
+            className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
             + Static Text
           </button>
           <button
             type="button"
             onClick={() => addElement("image")}
-            className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            disabled={saveStatus === "conflict"}
+            className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
             + Image Overlay
           </button>
@@ -281,6 +462,38 @@ export function CanvasEditor({
           </button>
         </div>
       </div>
+
+      {conflictMessage ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+        >
+          <span>{conflictMessage}</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-md bg-amber-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800 dark:bg-amber-200 dark:text-amber-950 dark:hover:bg-amber-100"
+          >
+            Reload to continue
+          </button>
+        </div>
+      ) : null}
+
+      {saveError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300"
+        >
+          <span>{saveError}</span>
+          <button
+            type="button"
+            onClick={() => void flushAutoSave()}
+            className="text-xs font-medium underline"
+          >
+            Retry save
+          </button>
+        </div>
+      ) : null}
 
       {exportError ? (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
