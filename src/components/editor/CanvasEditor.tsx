@@ -9,6 +9,7 @@ import type {
   TextOverflowMode,
   TextVerticalAlign,
 } from "@/db/schema";
+import { ExportModal } from "@/components/export/ExportModal";
 import { measureAndLayoutText } from "@/lib/rendering/text-measurement";
 import { autoSaveDesignAction } from "@/server/actions/auto-save";
 
@@ -82,6 +83,7 @@ export function CanvasEditor({
   const [exportFormat, setExportFormat] = useState<ExportFormat>("png");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [bulkExportOpen, setBulkExportOpen] = useState(false);
 
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "dirty" | "saving" | "saved" | "error" | "conflict"
@@ -460,6 +462,13 @@ export function CanvasEditor({
           >
             {exporting ? "Exporting..." : "Export Single"}
           </button>
+          <button
+            type="button"
+            onClick={() => setBulkExportOpen(true)}
+            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+          >
+            Bulk Export (ZIP)
+          </button>
         </div>
       </div>
 
@@ -830,6 +839,14 @@ export function CanvasEditor({
           )}
         </aside>
       </div>
+
+      <ExportModal
+        open={bulkExportOpen}
+        onClose={() => setBulkExportOpen(false)}
+        designId={designId}
+        designTitle={designTitle}
+        placeholderKeys={placeholderKeys}
+      />
     </div>
   );
 }

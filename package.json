@@ -15,6 +15,7 @@
   "dependencies": {
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
+    "jszip": "^3.10.2",
     "next": "16.4.5",
     "nodemailer": "^11.1.0",
     "pdf-lib": "^1.17.1",
