@@ -48,9 +48,9 @@
 
 **Independent Test**: Register two accounts, verify emails, create a resource under each, and verify cross-account access refusal.
 
-- [ ] T009 [P] [US1] Create database migration or verify Better Auth schema tables in `src/db/schema.ts` citing `data-model.md` (`users` fields: `id`, `email`, `email_verified`, `password_hash`)
-- [ ] T010 [P] [US1] Implement registration, email verification, and password reset UI pages in `src/app/(auth)/sign-up/page.tsx`, `src/app/(auth)/sign-in/page.tsx`, and `src/app/(auth)/reset-password/page.tsx`
-- [ ] T011 [US1] Implement workspace layout and session check in `src/app/(dashboard)/layout.tsx` enforcing authenticated access per `spec.md` (FR-001–FR-008)
+- [x] T009 [P] [US1] Create database migration or verify Better Auth schema tables in `src/db/schema.ts` citing `data-model.md` (`users` fields: `id`, `email`, `email_verified`, `password_hash`)
+- [x] T010 [P] [US1] Implement registration, email verification, and password reset UI pages in `src/app/(auth)/sign-up/page.tsx`, `src/app/(auth)/sign-in/page.tsx`, and `src/app/(auth)/reset-password/page.tsx`
+- [x] T011 [US1] Implement workspace layout and session check in `src/app/(dashboard)/layout.tsx` enforcing authenticated access per `spec.md` (FR-001–FR-008)
 
 **Checkpoint**: User Story 1 fully functional and testable independently
 
