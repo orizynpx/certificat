@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
+    "@resvg/resvg-js": "^2.6.2",
     "better-auth": "^1.7.32",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
@@ -29,7 +30,8 @@
     "react-dom": "19.3.0",
     "shadcn": "^4.24.1",
     "sharp": "^0.35.6",
-    "tw-animate-css": "^1.5.0"
+    "tw-animate-css": "^1.5.0",
+    "wawoff2": "^2.0.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

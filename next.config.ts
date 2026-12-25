@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  serverExternalPackages: ["@resvg/resvg-js", "wawoff2"],
   experimental: {
     agentFeedback: true,
   },

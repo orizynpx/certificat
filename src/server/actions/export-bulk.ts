@@ -29,6 +29,7 @@ import {
   type BulkExportRowPayload,
   type BulkRenderableElement,
 } from "@/lib/export/bulk-zip";
+import { createUserCustomFontLoader } from "@/lib/rendering/server-font-loader";
 import {
   initStorage,
   resolveStoragePath,
@@ -200,6 +201,7 @@ async function runBulkExportWorker(
       format: ctx.format,
       filenamePattern: ctx.filenamePattern,
       ownerUserId: ctx.userId,
+      loadCustomFontBytes: createUserCustomFontLoader(ctx.userId),
       shouldAbort: checkShouldAbort,
       onRowProcessed: async (count) => {
         if (count % progressFlushInterval === 0 || count === totalCount) {

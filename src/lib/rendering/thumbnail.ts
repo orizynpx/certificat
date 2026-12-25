@@ -9,7 +9,9 @@ import {
   type DesignElementStyles,
   type DesignElementType,
 } from "@/db/schema";
-import { measureAndLayoutText } from "@/lib/rendering/text-measurement";
+import type { CustomFontByteLoader } from "@/lib/rendering/font-loader";
+import { createUserCustomFontLoader } from "@/lib/rendering/server-font-loader";
+import { renderTextOverlayPng } from "@/lib/rendering/svg-text-renderer";
 import {
   initStorage,
   resolveStoragePath,
@@ -39,6 +41,7 @@ export interface GenerateThumbnailOptions {
   quality?: number;
   sampleData?: Record<string, string>;
   ownerUserId?: string;
+  loadCustomFontBytes?: CustomFontByteLoader;
 }
 
 export interface GeneratedThumbnailBuffer {
@@ -55,80 +58,6 @@ export interface GenerateAndSaveThumbnailInput {
   canvasHeight: number;
   elements: ThumbnailRenderableElement[];
   options?: GenerateThumbnailOptions;
-}
-
-function escapeXml(input: string): string {
-  return input
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
-
-function buildThumbnailTextSvgOverlay(
-  canvasWidth: number,
-  canvasHeight: number,
-  elements: ThumbnailRenderableElement[],
-  sampleData: Record<string, string>,
-): Buffer {
-  const parts: string[] = [];
-
-  for (const el of elements) {
-    if (!el.isVisible || el.type === "image") continue;
-
-    const text =
-      el.type === "placeholder"
-        ? (sampleData[el.fieldKey ?? ""] ?? `{${el.fieldKey ?? "field"}}`)
-        : (el.content ?? "");
-
-    if (!text) continue;
-
-    const layout = measureAndLayoutText(text, el.width, el.height, {
-      fontFamily: el.styles.fontFamily,
-      fontSizePx: el.styles.fontSizePx ?? 48,
-      minFontSizePx: el.styles.minFontSizePx,
-      fontWeight: el.styles.fontWeight,
-      fontStyle: el.styles.fontStyle,
-      lineHeight: el.styles.lineHeight,
-      letterSpacing: el.styles.letterSpacing,
-      textAlign: el.styles.textAlign,
-      verticalAlign: el.styles.verticalAlign,
-      overflowMode: el.styles.overflowMode,
-    });
-
-    const anchor =
-      el.styles.textAlign === "left"
-        ? "start"
-        : el.styles.textAlign === "right"
-          ? "end"
-          : "middle";
-    const fontFamily = escapeXml(el.styles.fontFamily ?? "sans-serif");
-    const color = escapeXml(el.styles.color ?? "#111827");
-    const fontWeight = escapeXml(String(el.styles.fontWeight ?? 600));
-    const fontStyle = escapeXml(el.styles.fontStyle ?? "normal");
-    const opacity = el.styles.opacity ?? 1;
-    const cx = el.posX + el.width / 2;
-    const cy = el.posY + el.height / 2;
-
-    const tspans = layout.measuredLines
-      .map(
-        (line) =>
-          `<text x="${el.posX + line.x}" y="${el.posY + line.y}" text-anchor="${anchor}" dominant-baseline="central" font-family="${fontFamily}" font-size="${layout.finalFontSize}" font-weight="${fontWeight}" font-style="${fontStyle}" fill="${color}" opacity="${opacity}">${escapeXml(line.text)}</text>`,
-      )
-      .join("");
-
-    if (el.rotation !== 0) {
-      parts.push(
-        `<g transform="rotate(${el.rotation} ${cx} ${cy})">${tspans}</g>`,
-      );
-    } else {
-      parts.push(`<g>${tspans}</g>`);
-    }
-  }
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}" viewBox="0 0 ${canvasWidth} ${canvasHeight}">${parts.join("")}</svg>`;
-  return Buffer.from(svg, "utf8");
 }
 
 async function prepareImageOverlayComposite(
@@ -256,13 +185,17 @@ export async function generateThumbnailBuffer(
 
     const hasVisibleText = sortedVisible.some((el) => el.type !== "image");
     if (hasVisibleText) {
-      const textSvg = buildThumbnailTextSvgOverlay(
-        safeCanvasWidth,
-        safeCanvasHeight,
-        sortedVisible,
-        sampleData,
-      );
-      composites.push({ input: textSvg, left: 0, top: 0 });
+      const textOverlayPng = await renderTextOverlayPng({
+        canvasWidth: safeCanvasWidth,
+        canvasHeight: safeCanvasHeight,
+        elements: sortedVisible,
+        placeholderData: sampleData,
+        fallbackToFieldToken: true,
+        loadCustomFontBytes: options.loadCustomFontBytes,
+      });
+      if (textOverlayPng) {
+        composites.push({ input: textOverlayPng, left: 0, top: 0 });
+      }
     }
 
     // Two-pass Sharp pipeline: composite at intrinsic canvas size first,
@@ -313,6 +246,9 @@ export async function generateAndSaveDesignThumbnail(
     {
       ...input.options,
       ownerUserId: input.userId,
+      loadCustomFontBytes:
+        input.options?.loadCustomFontBytes ??
+        createUserCustomFontLoader(input.userId),
     },
   );
 
