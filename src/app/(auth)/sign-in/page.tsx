@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { sendVerificationEmail, signIn } from "@/lib/auth-client";
 
 export default function SignInPage() {
@@ -64,21 +67,19 @@ export default function SignInPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
+      <div className="space-y-1.5">
+        <h1 className="text-2xl font-heading tracking-tight">
           Sign in to CertifiCat
         </h1>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-foreground/75">
           Access your private certificate workspace.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1">
-          <label htmlFor="email" className="block text-sm font-medium">
-            Email
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input
             id="email"
             name="email"
             type="email"
@@ -86,24 +87,21 @@ export default function SignInPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
             placeholder="you@example.com"
           />
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <label htmlFor="password" className="block text-sm font-medium">
-              Password
-            </label>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="password">Password</Label>
             <Link
               href="/reset-password"
-              className="text-xs font-medium text-neutral-600 hover:underline dark:text-neutral-400"
+              className="rounded-base text-xs font-heading text-foreground/80 underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               Forgot password?
             </Link>
           </div>
-          <input
+          <Input
             id="password"
             name="password"
             type="password"
@@ -111,45 +109,47 @@ export default function SignInPage() {
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
           />
         </div>
 
         {error ? (
-          <div className="space-y-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
-            <p>{error}</p>
+          <div
+            role="alert"
+            className="space-y-2 rounded-base border-2 border-border bg-destructive/15 px-3 py-2.5 text-sm text-foreground shadow-shadow"
+          >
+            <p className="font-heading text-destructive">{error}</p>
             {unverified ? (
-              <button
+              <Button
                 type="button"
+                variant="neutral"
+                size="xs"
                 onClick={handleResendVerification}
-                className="text-xs font-medium underline"
               >
                 Resend verification email
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}
 
         {resendMessage ? (
-          <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+          <p
+            role="status"
+            className="rounded-base border-2 border-border bg-chart-4/30 px-3 py-2 text-sm font-heading text-foreground shadow-shadow"
+          >
             {resendMessage}
           </p>
         ) : null}
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-full rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
-        >
+        <Button type="submit" disabled={pending} className="w-full">
           {pending ? "Signing in..." : "Sign in"}
-        </button>
+        </Button>
       </form>
 
-      <p className="text-center text-sm text-neutral-600 dark:text-neutral-400">
+      <p className="text-center text-sm text-foreground/75">
         Don&apos;t have an account?{" "}
         <Link
           href="/sign-up"
-          className="font-medium text-neutral-900 hover:underline dark:text-neutral-100"
+          className="rounded-base font-heading text-foreground underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           Sign up
         </Link>

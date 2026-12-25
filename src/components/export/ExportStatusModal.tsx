@@ -1,7 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { ExportFormat, ExportJobStatus } from "@/db/schema";
+import { cn } from "@/lib/utils";
 
 export interface TrackedExportJob {
   id: string;
@@ -96,19 +107,22 @@ function formatExpiryLabel(isoDate: string, isExpired: boolean): string {
   return `Expires in ${Math.max(1, remainingMinutes)}m (${formattedDate})`;
 }
 
-function statusBadgeClasses(status: ExportJobStatus, isExpired: boolean): string {
+function statusBadgeVariant(
+  status: ExportJobStatus,
+  isExpired: boolean,
+): "default" | "neutral" | "success" | "warning" | "destructive" {
   if (status === "completed" && isExpired) {
-    return "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300";
+    return "warning";
   }
   switch (status) {
     case "pending":
-      return "bg-neutral-200 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200";
+      return "neutral";
     case "processing":
-      return "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300";
+      return "default";
     case "completed":
-      return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300";
+      return "success";
     case "failed":
-      return "bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300";
+      return "destructive";
   }
 }
 
@@ -264,8 +278,6 @@ export function ExportStatusModal({
     return () => clearInterval(timer);
   }, [fetchJobs, hasRunningJobs, open, pollIntervalMs]);
 
-  if (!open) return null;
-
   const progressPercent =
     selectedJob && selectedJob.totalCount > 0
       ? Math.min(
@@ -277,190 +289,204 @@ export function ExportStatusModal({
       : 0;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="export-status-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          onClose();
+        }
+      }}
     >
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-800 dark:bg-neutral-900">
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
-          <div>
-            <h2
-              id="export-status-modal-title"
-              className="text-base font-semibold tracking-tight"
-            >
+        <DialogHeader className="flex-row flex-wrap items-start justify-between gap-3 border-b-2 border-border bg-background/60 px-5 py-4">
+          <div className="space-y-1">
+            <DialogTitle>
               Export Jobs{designTitle ? ` — ${designTitle}` : ""}
-            </h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+            </DialogTitle>
+            <DialogDescription className="text-xs">
               Completed ZIP archives remain downloadable until their 24–72 hour
               retention window expires.
-            </p>
+            </DialogDescription>
           </div>
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="neutral"
+              size="xs"
               onClick={() => void fetchJobs(false)}
               disabled={loading}
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
             >
               {loading ? "Refreshing..." : "Refresh"}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            >
+            </Button>
+            <Button type="button" variant="neutral" size="xs" onClick={onClose}>
               Close
-            </button>
+            </Button>
           </div>
-        </div>
+        </DialogHeader>
 
         {/* Body */}
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {fetchError ? (
             <p
               role="alert"
-              className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300"
+              className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2 text-xs font-heading text-destructive shadow-shadow"
             >
               {fetchError}
             </p>
           ) : null}
 
           {loading && jobs.length === 0 ? (
-            <div className="py-10 text-center text-xs text-neutral-500">
+            <div className="py-10 text-center text-xs font-heading text-foreground/70">
               Loading export jobs...
             </div>
           ) : jobs.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-neutral-300 px-6 py-10 text-center dark:border-neutral-800">
-              <p className="text-sm font-medium">No bulk export jobs yet</p>
-              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                Start a bulk export to track progress and download your ZIP
-                archive here.
-              </p>
-            </div>
+            <Card className="border-dashed text-center">
+              <CardContent className="py-6">
+                <p className="text-sm font-heading">No bulk export jobs yet</p>
+                <p className="mt-1 text-xs text-foreground/75">
+                  Start a bulk export to track progress and download your ZIP
+                  archive here.
+                </p>
+              </CardContent>
+            </Card>
           ) : (
             <>
               {/* Active / Selected Job Detail Card */}
               {selectedJob ? (
-                <section className="space-y-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/40">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadgeClasses(selectedJob.status, selectedJob.isExpired)}`}
-                      >
-                        {statusDisplayLabel(
-                          selectedJob.status,
-                          selectedJob.isExpired,
-                        )}
-                      </span>
-                      <span className="rounded bg-neutral-200 px-1.5 py-0.5 font-mono text-[11px] uppercase text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200">
-                        {selectedJob.format}
+                <Card size="sm" className="bg-background/50">
+                  <CardContent className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant={statusBadgeVariant(
+                            selectedJob.status,
+                            selectedJob.isExpired,
+                          )}
+                        >
+                          {statusDisplayLabel(
+                            selectedJob.status,
+                            selectedJob.isExpired,
+                          )}
+                        </Badge>
+                        <Badge variant="neutral" className="font-mono uppercase">
+                          {selectedJob.format}
+                        </Badge>
+                      </div>
+                      <span className="font-mono text-xs font-heading text-foreground">
+                        {selectedJob.processedCount} / {selectedJob.totalCount}{" "}
+                        rows ({progressPercent}%)
                       </span>
                     </div>
-                    <span className="font-mono text-xs text-neutral-600 dark:text-neutral-300">
-                      {selectedJob.processedCount} / {selectedJob.totalCount}{" "}
-                      rows ({progressPercent}%)
-                    </span>
-                  </div>
 
-                  {/* Progress Bar */}
-                  <div
-                    role="progressbar"
-                    aria-label="Export job progress"
-                    aria-valuemin={0}
-                    aria-valuemax={Math.max(1, selectedJob.totalCount)}
-                    aria-valuenow={selectedJob.processedCount}
-                    className="h-2.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700"
-                  >
+                    {/* Progress Bar */}
                     <div
-                      className={`h-full transition-all duration-300 ${
-                        selectedJob.status === "failed"
-                          ? "bg-red-600"
-                          : selectedJob.status === "completed" &&
-                              selectedJob.isExpired
-                            ? "bg-amber-500"
-                            : "bg-emerald-600"
-                      }`}
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-
-                  {/* Readable Failure Reason (FR-052, SC-009) */}
-                  {selectedJob.status === "failed" ? (
-                    <div
-                      role="alert"
-                      className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+                      role="progressbar"
+                      aria-label="Export job progress"
+                      aria-valuemin={0}
+                      aria-valuemax={Math.max(1, selectedJob.totalCount)}
+                      aria-valuenow={selectedJob.processedCount}
+                      className="h-3 w-full overflow-hidden rounded-base border-2 border-border bg-secondary-background"
                     >
-                      <span className="font-semibold">Failure reason: </span>
-                      {selectedJob.errorMessage ||
-                        "The export job failed before completing."}
+                      <div
+                        className={cn(
+                          "h-full transition-all duration-300",
+                          selectedJob.status === "failed"
+                            ? "bg-destructive"
+                            : selectedJob.status === "completed" &&
+                                selectedJob.isExpired
+                              ? "bg-chart-3"
+                              : "bg-chart-4",
+                        )}
+                        style={{ width: `${progressPercent}%` }}
+                      />
                     </div>
-                  ) : null}
 
-                  {/* Download / Retention Status */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                    <span className="text-neutral-600 dark:text-neutral-400">
-                      {selectedJob.status === "pending"
-                        ? "Queued and waiting to start..."
-                        : selectedJob.status === "processing"
-                          ? "Rendering personalized files into ZIP archive..."
-                          : formatExpiryLabel(
-                              selectedJob.expiresAt,
-                              selectedJob.isExpired,
-                            )}
-                    </span>
-
-                    {selectedJob.status === "completed" &&
-                    !selectedJob.isExpired &&
-                    selectedJob.downloadUrl ? (
-                      <a
-                        href={selectedJob.downloadUrl}
-                        download
-                        className="rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+                    {/* Readable Failure Reason (FR-052, SC-009) */}
+                    {selectedJob.status === "failed" ? (
+                      <div
+                        role="alert"
+                        className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2 text-xs text-foreground"
                       >
-                        Download ZIP
-                      </a>
+                        <span className="font-heading text-destructive">
+                          Failure reason:{" "}
+                        </span>
+                        {selectedJob.errorMessage ||
+                          "The export job failed before completing."}
+                      </div>
                     ) : null}
-                  </div>
-                </section>
+
+                    {/* Download / Retention Status */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                      <span className="text-foreground/80">
+                        {selectedJob.status === "pending"
+                          ? "Queued and waiting to start..."
+                          : selectedJob.status === "processing"
+                            ? "Rendering personalized files into ZIP archive..."
+                            : formatExpiryLabel(
+                                selectedJob.expiresAt,
+                                selectedJob.isExpired,
+                              )}
+                      </span>
+
+                      {selectedJob.status === "completed" &&
+                      !selectedJob.isExpired &&
+                      selectedJob.downloadUrl ? (
+                        <a
+                          href={selectedJob.downloadUrl}
+                          download
+                          className={cn(
+                            buttonVariants({ variant: "default", size: "xs" }),
+                          )}
+                        >
+                          Download ZIP
+                        </a>
+                      ) : null}
+                    </div>
+                  </CardContent>
+                </Card>
               ) : null}
 
               {/* Recent Export Jobs History List */}
               {jobs.length > 1 ? (
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  <h3 className="text-xs font-heading uppercase tracking-wider text-foreground/70">
                     Recent Export Jobs ({jobs.length})
                   </h3>
-                  <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                  <ul className="divide-y-2 divide-border overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
                     {jobs.map((job) => {
                       const isSelected = job.id === selectedJob?.id;
                       return (
                         <li
                           key={job.id}
-                          className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs ${
-                            isSelected
-                              ? "bg-neutral-100/80 dark:bg-neutral-800/60"
-                              : ""
-                          }`}
+                          className={cn(
+                            "flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs",
+                            isSelected ? "bg-main/20" : "",
+                          )}
                         >
                           <button
                             type="button"
                             onClick={() => setSelectedJobId(job.id)}
-                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-base text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                           >
-                            <span
-                              className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClasses(job.status, job.isExpired)}`}
+                            <Badge
+                              variant={statusBadgeVariant(
+                                job.status,
+                                job.isExpired,
+                              )}
+                              className="shrink-0 text-[11px]"
                             >
                               {statusDisplayLabel(job.status, job.isExpired)}
-                            </span>
-                            <span className="font-mono text-neutral-700 dark:text-neutral-200">
+                            </Badge>
+                            <span className="font-mono font-heading text-foreground">
                               {job.processedCount}/{job.totalCount} (
                               {job.format.toUpperCase()})
                             </span>
                             {job.errorMessage ? (
-                              <span className="truncate text-red-600 dark:text-red-400">
+                              <span className="truncate text-destructive">
                                 — {job.errorMessage}
                               </span>
                             ) : null}
@@ -472,7 +498,7 @@ export function ExportStatusModal({
                             <a
                               href={job.downloadUrl}
                               download
-                              className="shrink-0 font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                              className="shrink-0 rounded-base font-heading text-foreground underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                             >
                               Download
                             </a>
@@ -486,7 +512,7 @@ export function ExportStatusModal({
             </>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

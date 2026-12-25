@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { sendVerificationEmail, signUp } from "@/lib/auth-client";
 
 export default function SignUpPage() {
@@ -56,37 +59,42 @@ export default function SignUpPage() {
   if (verificationSent) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-2xl font-heading tracking-tight">
           Verify your email
         </h1>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-foreground/80">
           We sent a verification link to{" "}
-          <span className="font-medium text-neutral-900 dark:text-neutral-100">
-            {email}
-          </span>
-          . Open the link in your email to activate your CertifiCat workspace.
+          <span className="font-heading text-foreground">{email}</span>. Open
+          the link in your email to activate your CertifiCat workspace.
         </p>
         {resendMessage ? (
-          <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+          <p
+            role="status"
+            className="rounded-base border-2 border-border bg-chart-4/30 px-3 py-2 text-sm font-heading text-foreground shadow-shadow"
+          >
             {resendMessage}
           </p>
         ) : null}
         {error ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
+          <p
+            role="alert"
+            className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2 text-sm font-heading text-destructive shadow-shadow"
+          >
             {error}
           </p>
         ) : null}
-        <div className="flex flex-col gap-2 pt-2">
-          <button
+        <div className="flex flex-col gap-3 pt-2">
+          <Button
             type="button"
+            variant="neutral"
             onClick={handleResendVerification}
-            className="w-full rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            className="w-full"
           >
             Resend verification email
-          </button>
+          </Button>
           <Link
             href="/sign-in"
-            className="text-center text-sm font-medium text-neutral-600 hover:underline dark:text-neutral-400"
+            className="rounded-base text-center text-sm font-heading text-foreground underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             Back to sign in
           </Link>
@@ -97,21 +105,19 @@ export default function SignUpPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
+      <div className="space-y-1.5">
+        <h1 className="text-2xl font-heading tracking-tight">
           Create your CertifiCat account
         </h1>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-foreground/75">
           Start designing and exporting personalized certificates.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1">
-          <label htmlFor="name" className="block text-sm font-medium">
-            Name
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="name">Name</Label>
+          <Input
             id="name"
             name="name"
             type="text"
@@ -119,16 +125,13 @@ export default function SignUpPage() {
             autoComplete="name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
             placeholder="Your name"
           />
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="email" className="block text-sm font-medium">
-            Email
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input
             id="email"
             name="email"
             type="email"
@@ -136,16 +139,13 @@ export default function SignUpPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
             placeholder="you@example.com"
           />
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="password" className="block text-sm font-medium">
-            Password
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Password</Label>
+          <Input
             id="password"
             name="password"
             type="password"
@@ -154,31 +154,29 @@ export default function SignUpPage() {
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
             placeholder="At least 8 characters"
           />
         </div>
 
         {error ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
+          <p
+            role="alert"
+            className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2 text-sm font-heading text-destructive shadow-shadow"
+          >
             {error}
           </p>
         ) : null}
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-full rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
-        >
+        <Button type="submit" disabled={pending} className="w-full">
           {pending ? "Creating account..." : "Sign up"}
-        </button>
+        </Button>
       </form>
 
-      <p className="text-center text-sm text-neutral-600 dark:text-neutral-400">
+      <p className="text-center text-sm text-foreground/75">
         Already have an account?{" "}
         <Link
           href="/sign-in"
-          className="font-medium text-neutral-900 hover:underline dark:text-neutral-100"
+          className="rounded-base font-heading text-foreground underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           Sign in
         </Link>
