@@ -1,5 +1,4 @@
 import { asc, eq } from "drizzle-orm";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
@@ -87,25 +86,16 @@ async function DesignEditorContent({
   }));
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <Link
-          href="/dashboard"
-          className="text-sm font-medium text-neutral-600 hover:underline dark:text-neutral-400"
-        >
-          ← Back to dashboard
-        </Link>
-      </div>
-      <CanvasEditor
-        designId={design.id}
-        title={design.title}
-        backgroundSrc={toBackgroundSrc(design.backgroundUrl)}
-        canvasWidth={design.canvasWidth}
-        canvasHeight={design.canvasHeight}
-        initialElements={initialElements}
-        initialUpdatedAt={design.updatedAt.toISOString()}
-      />
-    </div>
+    <CanvasEditor
+      designId={design.id}
+      title={design.title}
+      backgroundSrc={toBackgroundSrc(design.backgroundUrl)}
+      canvasWidth={design.canvasWidth}
+      canvasHeight={design.canvasHeight}
+      initialElements={initialElements}
+      initialUpdatedAt={design.updatedAt.toISOString()}
+      showBackToDashboard
+    />
   );
 }
 

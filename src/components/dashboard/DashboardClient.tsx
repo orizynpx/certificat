@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -47,7 +47,14 @@ function formatLastOpened(isoDate: string): string {
 
 export function DashboardClient({ initialDesigns }: DashboardClientProps) {
   const router = useRouter();
+  const [prevInitialDesigns, setPrevInitialDesigns] =
+    useState<DashboardDesignItem[]>(initialDesigns);
   const [designs, setDesigns] = useState<DashboardDesignItem[]>(initialDesigns);
+
+  if (prevInitialDesigns !== initialDesigns) {
+    setPrevInitialDesigns(initialDesigns);
+    setDesigns(initialDesigns);
+  }
 
   // Create new design state
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -60,6 +67,34 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renamePending, setRenamePending] = useState(false);
+  const renameFormRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    if (!renamingId || renamePending) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (renameFormRef.current?.contains(target)) return;
+      if (target.closest("[data-rename-trigger]")) return;
+      setRenamingId(null);
+      setRenameDraft("");
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setRenamingId(null);
+        setRenameDraft("");
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [renamingId, renamePending]);
 
   // Explicit delete confirmation state (US3 Scenario 6)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -98,6 +133,7 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
           title: string;
           canvasWidth: number;
           canvasHeight: number;
+          thumbnailDataUrl?: string | null;
           updatedAt: string;
           lastOpenedAt: string;
           createdAt: string;
@@ -115,7 +151,7 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
         title: payload.design.title,
         canvasWidth: payload.design.canvasWidth,
         canvasHeight: payload.design.canvasHeight,
-        thumbnailDataUrl: null,
+        thumbnailDataUrl: payload.design.thumbnailDataUrl ?? null,
         updatedAt: payload.design.updatedAt,
         lastOpenedAt: payload.design.lastOpenedAt,
         createdAt: payload.design.createdAt,
@@ -395,6 +431,7 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                 <CardContent className="flex-1 space-y-2">
                   {isRenaming ? (
                     <form
+                      ref={renameFormRef}
                       onSubmit={(e) => {
                         e.preventDefault();
                         void submitRename(design.id);
@@ -443,7 +480,10 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
 
                   <p className="text-xs text-foreground/70">
                     Last opened{" "}
-                    <time dateTime={design.lastOpenedAt}>
+                    <time
+                      dateTime={design.lastOpenedAt}
+                      suppressHydrationWarning
+                    >
                       {formatLastOpened(design.lastOpenedAt)}
                     </time>
                   </p>
@@ -493,6 +533,7 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                           type="button"
                           variant="neutral"
                           size="xs"
+                          data-rename-trigger={design.id}
                           onClick={() => startRename(design)}
                         >
                           Rename
