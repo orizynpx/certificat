@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -34,10 +40,27 @@ interface DashboardClientProps {
   initialDesigns: DashboardDesignItem[];
 }
 
-function formatLastOpened(isoDate: string): string {
+const emptySubscribe = () => () => {};
+
+function useIsHydrated(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
+
+function formatLastOpened(isoDate: string, hydrated: boolean): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) {
     return "Unknown";
+  }
+  if (!hydrated) {
+    return new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "UTC",
+    }).format(date);
   }
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -47,6 +70,7 @@ function formatLastOpened(isoDate: string): string {
 
 export function DashboardClient({ initialDesigns }: DashboardClientProps) {
   const router = useRouter();
+  const isHydrated = useIsHydrated();
   const [prevInitialDesigns, setPrevInitialDesigns] =
     useState<DashboardDesignItem[]>(initialDesigns);
   const [designs, setDesigns] = useState<DashboardDesignItem[]>(initialDesigns);
@@ -480,11 +504,8 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
 
                   <p className="text-xs text-foreground/70">
                     Last opened{" "}
-                    <time
-                      dateTime={design.lastOpenedAt}
-                      suppressHydrationWarning
-                    >
-                      {formatLastOpened(design.lastOpenedAt)}
+                    <time dateTime={design.lastOpenedAt}>
+                      {formatLastOpened(design.lastOpenedAt, isHydrated)}
                     </time>
                   </p>
                 </CardContent>
