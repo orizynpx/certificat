@@ -11,7 +11,8 @@ import {
   type DesignElementType,
   type ExportFormat,
 } from "@/db/schema";
-import { measureAndLayoutText } from "@/lib/rendering/text-measurement";
+import { measureTextWithFontFallback } from "@/lib/rendering/font-loader";
+import { createUserCustomFontLoader } from "@/lib/rendering/server-font-loader";
 import {
   assertStorageKeyOwnership,
   requireOwnedDesign,
@@ -54,13 +55,16 @@ function escapeXml(input: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function buildTextSvgOverlay(
+async function buildTextSvgOverlay(
   canvasWidth: number,
   canvasHeight: number,
   elements: RenderableElement[],
   sampleData: Record<string, string>,
-): Buffer {
+  ownerUserId: string,
+): Promise<Buffer> {
   const parts: string[] = [];
+  const fontFaceRules = new Map<string, string>();
+  const loadCustomFontBytes = createUserCustomFontLoader(ownerUserId);
 
   for (const el of elements) {
     if (!el.isVisible || el.type === "image") continue;
@@ -70,18 +74,43 @@ function buildTextSvgOverlay(
         ? (sampleData[el.fieldKey ?? ""] ?? `{${el.fieldKey ?? "field"}}`)
         : (el.content ?? "");
 
-    const layout = measureAndLayoutText(text, el.width, el.height, {
-      fontFamily: el.styles.fontFamily,
-      fontSizePx: el.styles.fontSizePx ?? 48,
-      minFontSizePx: el.styles.minFontSizePx,
-      fontWeight: el.styles.fontWeight,
-      fontStyle: el.styles.fontStyle,
-      lineHeight: el.styles.lineHeight,
-      letterSpacing: el.styles.letterSpacing,
-      textAlign: el.styles.textAlign,
-      verticalAlign: el.styles.verticalAlign,
-      overflowMode: el.styles.overflowMode,
-    });
+    const { layout, font } = await measureTextWithFontFallback(
+      text,
+      el.width,
+      el.height,
+      {
+        fontFamily: el.styles.fontFamily,
+        fontSizePx: el.styles.fontSizePx ?? 48,
+        minFontSizePx: el.styles.minFontSizePx,
+        maxLines: el.styles.maxLines,
+        fontWeight: el.styles.fontWeight,
+        fontStyle: el.styles.fontStyle,
+        lineHeight: el.styles.lineHeight,
+        letterSpacing: el.styles.letterSpacing,
+        textAlign: el.styles.textAlign,
+        verticalAlign: el.styles.verticalAlign,
+        overflowMode: el.styles.overflowMode,
+        overflow_behavior: el.styles.overflow_behavior,
+      },
+      { loadCustomFontBytes },
+    );
+
+    if (
+      font.source === "custom" &&
+      font.bytes &&
+      !fontFaceRules.has(font.resolvedFamily)
+    ) {
+      const mime = font.format === "woff2" ? "font/woff2" : "font/ttf";
+      const fmt = font.format === "woff2" ? "woff2" : "truetype";
+      const base64 = Buffer.from(font.bytes).toString("base64");
+      const safeName = font.resolvedFamily
+        .replaceAll("\\", "\\\\")
+        .replaceAll("'", "\\'");
+      fontFaceRules.set(
+        font.resolvedFamily,
+        `@font-face { font-family: '${safeName}'; src: url('data:${mime};base64,${base64}') format('${fmt}'); }`,
+      );
+    }
 
     const anchor =
       el.styles.textAlign === "left"
@@ -89,7 +118,7 @@ function buildTextSvgOverlay(
         : el.styles.textAlign === "right"
           ? "end"
           : "middle";
-    const fontFamily = escapeXml(el.styles.fontFamily ?? "sans-serif");
+    const fontFamily = escapeXml(font.cssFontFamily);
     const color = escapeXml(el.styles.color ?? "#111827");
     const fontWeight = escapeXml(String(el.styles.fontWeight ?? 600));
     const fontStyle = escapeXml(el.styles.fontStyle ?? "normal");
@@ -113,7 +142,11 @@ function buildTextSvgOverlay(
     }
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}" viewBox="0 0 ${canvasWidth} ${canvasHeight}">${parts.join("")}</svg>`;
+  const defs =
+    fontFaceRules.size > 0
+      ? `<defs><style>${Array.from(fontFaceRules.values()).join("\n")}</style></defs>`
+      : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}" viewBox="0 0 ${canvasWidth} ${canvasHeight}">${defs}${parts.join("")}</svg>`;
   return Buffer.from(svg, "utf8");
 }
 
@@ -170,11 +203,12 @@ export async function renderSingleDesign(
     }
   }
 
-  const textSvg = buildTextSvgOverlay(
+  const textSvg = await buildTextSvgOverlay(
     design.canvasWidth,
     design.canvasHeight,
     sortedElements,
     sampleData,
+    design.userId,
   );
   composites.push({ input: textSvg, left: 0, top: 0 });
 

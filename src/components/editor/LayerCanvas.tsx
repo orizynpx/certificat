@@ -2,6 +2,7 @@
 
 import { UploadCloudIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { resolvePreviewFontFamily } from "@/lib/editor/fonts";
 import {
   resolveImageSrc,
   sortLayersForRender,
@@ -24,6 +25,7 @@ export interface LayerCanvasProps {
   canvasHeight: number;
   layers: readonly LayerElement[];
   selectedId: string | null;
+  fontLoadRevision?: number;
   disabled?: boolean;
   dropDisabled?: boolean;
   uploadingImage?: boolean;
@@ -50,6 +52,7 @@ export function LayerCanvas({
   canvasHeight,
   layers,
   selectedId,
+  fontLoadRevision = 0,
   disabled = false,
   dropDisabled = false,
   uploadingImage = false,
@@ -293,11 +296,14 @@ export function LayerCanvas({
                   />
                 ) : layout ? (
                   <div
+                    data-font-rev={fontLoadRevision}
                     style={{
                       position: "relative",
                       width: "100%",
                       height: "100%",
-                      fontFamily: layer.styles.fontFamily ?? "sans-serif",
+                      fontFamily: resolvePreviewFontFamily(
+                        layer.styles.fontFamily,
+                      ),
                       fontSize: layout.finalFontSize,
                       fontWeight: layer.styles.fontWeight ?? 600,
                       fontStyle: layer.styles.fontStyle ?? "normal",

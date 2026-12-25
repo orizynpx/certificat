@@ -23,6 +23,7 @@ import {
 } from "@/components/editor/LayerCanvas";
 import { LayerInspector } from "@/components/editor/LayerInspector";
 import { LayersPanel } from "@/components/editor/LayersPanel";
+import { useEditorFonts } from "@/components/editor/useEditorFonts";
 import { useImageLayerUpload } from "@/components/editor/useImageLayerUpload";
 import { ExportModal } from "@/components/export/ExportModal";
 import { ExportStatusModal } from "@/components/export/ExportStatusModal";
@@ -125,6 +126,17 @@ function CanvasEditorWorkspace({
   const { state: datasetState, validation, hasData, clearDataset } = useDataset();
   const { uploading, uploadError, clearUploadError, uploadImageFiles } =
     useImageLayerUpload(designId);
+  const {
+    builtInFonts,
+    customFonts,
+    uploading: uploadingFont,
+    deletingId: deletingFontId,
+    error: fontError,
+    fontLoadRevision,
+    clearError: clearFontError,
+    uploadFont,
+    deleteFont,
+  } = useEditorFonts();
 
   const [sidebarTab, setSidebarTab] = useState<"inspector" | "data">(
     "inspector",
@@ -450,6 +462,7 @@ function CanvasEditorWorkspace({
           canvasHeight={canvasHeight}
           layers={elements}
           selectedId={selectedId}
+          fontLoadRevision={fontLoadRevision}
           disabled={isConflict}
           dropDisabled={isConflict || bulkExportOpen || exportStatusOpen}
           uploadingImage={uploading}
@@ -501,7 +514,15 @@ function CanvasEditorWorkspace({
               <LayerInspector
                 layer={selectedElement}
                 allLayers={elements}
+                builtInFonts={builtInFonts}
+                customFonts={customFonts}
+                uploadingFont={uploadingFont}
+                deletingFontId={deletingFontId}
+                fontError={fontError}
                 disabled={isConflict}
+                onClearFontError={clearFontError}
+                onUploadFont={uploadFont}
+                onDeleteFont={deleteFont}
                 onUpdateLayer={onUpdateElement}
                 onUpdateStyles={onUpdateElementStyles}
                 onMove={onMoveLayer}

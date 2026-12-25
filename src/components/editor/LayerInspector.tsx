@@ -10,6 +10,8 @@ import {
   Trash2Icon,
   UnlockIcon,
 } from "lucide-react";
+import { FontSelector } from "@/components/editor/FontSelector";
+import type { CustomFontItem } from "@/components/editor/useEditorFonts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,11 +36,20 @@ import {
   sortLayersForPanel,
   type LayerElement,
 } from "@/lib/editor/layers";
+import type { BuiltInWebFont } from "@/lib/rendering/font-loader";
 
 export interface LayerInspectorProps {
   layer: LayerElement | null;
   allLayers: readonly LayerElement[];
+  builtInFonts?: readonly BuiltInWebFont[];
+  customFonts?: readonly CustomFontItem[];
+  uploadingFont?: boolean;
+  deletingFontId?: string | null;
+  fontError?: string | null;
   disabled?: boolean;
+  onClearFontError?: () => void;
+  onUploadFont?: (file: File, name?: string) => Promise<CustomFontItem | null>;
+  onDeleteFont?: (fontId: string) => Promise<boolean>;
   onUpdateLayer: (id: string, patch: Partial<LayerElement>) => void;
   onUpdateStyles: (id: string, patch: Partial<DesignElementStyles>) => void;
   onMove: (id: string, direction: "up" | "down") => void;
@@ -81,7 +92,15 @@ const FIT_OPTIONS: Array<{
 export function LayerInspector({
   layer,
   allLayers,
+  builtInFonts,
+  customFonts,
+  uploadingFont = false,
+  deletingFontId = null,
+  fontError = null,
   disabled = false,
+  onClearFontError,
+  onUploadFont,
+  onDeleteFont,
   onUpdateLayer,
   onUpdateStyles,
   onMove,
@@ -368,6 +387,22 @@ export function LayerInspector({
               Typography
             </h3>
 
+            <FontSelector
+              value={layer.styles.fontFamily ?? "sans-serif"}
+              builtInFonts={builtInFonts}
+              customFonts={customFonts}
+              disabled={disabled}
+              uploading={uploadingFont}
+              deletingId={deletingFontId}
+              error={fontError}
+              onClearError={onClearFontError}
+              onChange={(fontFamily) =>
+                onUpdateStyles(layer.id, { fontFamily })
+              }
+              onUploadFont={onUploadFont}
+              onDeleteFont={onDeleteFont}
+            />
+
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label
@@ -466,6 +501,35 @@ export function LayerInspector({
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label
+                htmlFor="inspector-font-style"
+                className="text-xs font-base text-foreground/80"
+              >
+                Font Style
+              </Label>
+              <Select
+                value={layer.styles.fontStyle ?? "normal"}
+                disabled={disabled}
+                onValueChange={(val) => {
+                  if (val !== "normal" && val !== "italic") return;
+                  onUpdateStyles(layer.id, { fontStyle: val });
+                }}
+              >
+                <SelectTrigger
+                  id="inspector-font-style"
+                  size="sm"
+                  className="w-full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="normal">Normal</SelectItem>
+                  <SelectItem value="italic">Italic</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
