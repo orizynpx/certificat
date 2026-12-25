@@ -2,16 +2,27 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { desc, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { db } from "@/db/client";
 import { designs } from "@/db/schema";
+import { generateAndSaveDesignThumbnail } from "@/lib/rendering/thumbnail";
 import {
   initStorage,
   resolveStoragePath,
   toStorageKey,
 } from "@/lib/storage";
 import { AuthError, requireAuth } from "@/server/auth-guard";
+
+function toStorageApiUrl(storageKey: string): string {
+  const encoded = storageKey
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
+  return `/api/storage/${encoded}`;
+}
 
 const ALLOWED_BACKGROUND_MIMES = new Set(["image/png", "image/jpeg"]);
 
@@ -134,7 +145,50 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    return NextResponse.json({ design: created }, { status: 201 });
+    let finalDesign = created;
+    try {
+      const renderedThumb = await generateAndSaveDesignThumbnail({
+        userId: session.user.id,
+        designId: created.id,
+        backgroundUrl: created.backgroundUrl,
+        canvasWidth: created.canvasWidth,
+        canvasHeight: created.canvasHeight,
+        elements: [],
+      });
+
+      const [withThumb] = await db
+        .update(designs)
+        .set({ thumbnailUrl: renderedThumb.thumbnailUrl })
+        .where(eq(designs.id, created.id))
+        .returning();
+
+      if (withThumb) {
+        finalDesign = withThumb;
+      }
+    } catch (thumbErr) {
+      console.warn(
+        `[POST /api/designs] Could not generate initial thumbnail for ${created.id}:`,
+        thumbErr,
+      );
+    }
+
+    try {
+      revalidatePath("/dashboard");
+    } catch {
+      // Ignore outside Next.js request lifecycle
+    }
+
+    return NextResponse.json(
+      {
+        design: {
+          ...finalDesign,
+          thumbnailDataUrl: toStorageApiUrl(
+            finalDesign.thumbnailUrl ?? finalDesign.backgroundUrl,
+          ),
+        },
+      },
+      { status: 201 },
+    );
   } catch (error) {
     if (error instanceof AuthError) {
       return NextResponse.json(

@@ -3,10 +3,12 @@
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
+  ArrowLeftIcon,
   DatabaseIcon,
   SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DatasetPanel } from "@/components/editor/DatasetPanel";
 import {
@@ -57,6 +59,7 @@ export interface CanvasEditorProps {
   initialElements?: EditorElement[];
   initialUpdatedAt?: string;
   autoSaveEnabled?: boolean;
+  showBackToDashboard?: boolean;
   onElementsChange?: (elements: EditorElement[]) => void;
   onSaved?: (saved: { updatedAt: string; thumbnailUrl: string | null }) => void;
 }
@@ -576,10 +579,13 @@ export function CanvasEditor({
   initialElements = [],
   initialUpdatedAt,
   autoSaveEnabled,
+  showBackToDashboard = false,
   onElementsChange,
   onSaved,
 }: CanvasEditorProps) {
+  const router = useRouter();
   const isAutoSaveActive = autoSaveEnabled ?? Boolean(initialUpdatedAt);
+  const [navigatingBack, setNavigatingBack] = useState(false);
 
   const [designTitle, setDesignTitle] = useState(title);
   const [elements, setElements] = useState<EditorElement[]>(() =>
@@ -606,6 +612,16 @@ export function CanvasEditor({
   const needsFollowUpSaveRef = useRef(false);
   const hasConflictRef = useRef(false);
 
+  const isMountedRef = useRef(true);
+  const savePromiseRef = useRef<Promise<void> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const flushAutoSave = useCallback(async () => {
     if (
       !isAutoSaveActive ||
@@ -617,66 +633,103 @@ export function CanvasEditor({
 
     if (saveInFlightRef.current) {
       needsFollowUpSaveRef.current = true;
+      await savePromiseRef.current;
       return;
     }
 
     saveInFlightRef.current = true;
-    try {
-      do {
-        needsFollowUpSaveRef.current = false;
-        const expectedUpdatedAt = expectedUpdatedAtRef.current;
-        if (hasConflictRef.current || !expectedUpdatedAt) {
-          break;
-        }
+    const run = (async () => {
+      try {
+        do {
+          needsFollowUpSaveRef.current = false;
+          const expectedUpdatedAt = expectedUpdatedAtRef.current;
+          if (hasConflictRef.current || !expectedUpdatedAt) {
+            break;
+          }
 
-        setSaveStatus("saving");
-        setSaveError(null);
+          if (isMountedRef.current) {
+            setSaveStatus("saving");
+            setSaveError(null);
+          }
 
-        const result = await autoSaveDesignAction({
-          designId,
-          title: latestTitleRef.current.trim() || "Untitled Design",
-          expectedUpdatedAt,
-          elements: latestElementsRef.current,
-        });
-
-        if (result.ok) {
-          const nextUpdatedAt =
-            result.design.updatedAt instanceof Date
-              ? result.design.updatedAt.toISOString()
-              : String(result.design.updatedAt);
-          expectedUpdatedAtRef.current = nextUpdatedAt;
-          onSaved?.({
-            updatedAt: nextUpdatedAt,
-            thumbnailUrl: result.design.thumbnailUrl,
+          const result = await autoSaveDesignAction({
+            designId,
+            title: latestTitleRef.current.trim() || "Untitled Design",
+            expectedUpdatedAt,
+            elements: latestElementsRef.current,
           });
-          if (!needsFollowUpSaveRef.current) {
-            setSaveStatus("saved");
+
+          if (result.ok) {
+            const nextUpdatedAt =
+              result.design.updatedAt instanceof Date
+                ? result.design.updatedAt.toISOString()
+                : String(result.design.updatedAt);
+            expectedUpdatedAtRef.current = nextUpdatedAt;
+            onSaved?.({
+              updatedAt: nextUpdatedAt,
+              thumbnailUrl: result.design.thumbnailUrl,
+            });
+            if (isMountedRef.current && !needsFollowUpSaveRef.current) {
+              setSaveStatus("saved");
+            }
+          } else if (result.status === 409) {
+            hasConflictRef.current = true;
+            needsFollowUpSaveRef.current = false;
+            if (debounceTimerRef.current) {
+              clearTimeout(debounceTimerRef.current);
+              debounceTimerRef.current = null;
+            }
+            if (isMountedRef.current) {
+              setSaveStatus("conflict");
+              setConflictMessage(result.error);
+            }
+            break;
+          } else {
+            needsFollowUpSaveRef.current = false;
+            if (isMountedRef.current) {
+              setSaveStatus("error");
+              setSaveError(result.error);
+            }
+            break;
           }
-        } else if (result.status === 409) {
-          hasConflictRef.current = true;
-          needsFollowUpSaveRef.current = false;
-          if (debounceTimerRef.current) {
-            clearTimeout(debounceTimerRef.current);
-            debounceTimerRef.current = null;
-          }
-          setSaveStatus("conflict");
-          setConflictMessage(result.error);
-          break;
-        } else {
-          needsFollowUpSaveRef.current = false;
+        } while (needsFollowUpSaveRef.current);
+      } catch {
+        needsFollowUpSaveRef.current = false;
+        if (isMountedRef.current) {
           setSaveStatus("error");
-          setSaveError(result.error);
-          break;
+          setSaveError("Failed to auto-save changes.");
         }
-      } while (needsFollowUpSaveRef.current);
-    } catch {
-      needsFollowUpSaveRef.current = false;
-      setSaveStatus("error");
-      setSaveError("Failed to auto-save changes.");
-    } finally {
-      saveInFlightRef.current = false;
-    }
+      } finally {
+        saveInFlightRef.current = false;
+        savePromiseRef.current = null;
+      }
+    })();
+
+    savePromiseRef.current = run;
+    await run;
   }, [designId, isAutoSaveActive, onSaved]);
+
+  const flushAutoSaveRef = useRef(flushAutoSave);
+  useEffect(() => {
+    flushAutoSaveRef.current = flushAutoSave;
+  }, [flushAutoSave]);
+
+  const handleBackToDashboard = useCallback(async () => {
+    if (navigatingBack) return;
+    setNavigatingBack(true);
+    try {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+        await flushAutoSaveRef.current();
+      } else if (saveInFlightRef.current && savePromiseRef.current) {
+        await savePromiseRef.current;
+      }
+    } finally {
+      router.push("/dashboard");
+      router.refresh();
+    }
+  }, [navigatingBack, router]);
 
   const scheduleAutoSave = useCallback(
     (nextElements: EditorElement[], nextTitle: string) => {
@@ -710,6 +763,8 @@ export function CanvasEditor({
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+        void flushAutoSaveRef.current();
       }
     };
   }, []);
@@ -906,7 +961,24 @@ export function CanvasEditor({
 
   return (
     <DatasetProvider orderedFieldKeys={orderedPlaceholderKeys}>
-      <CanvasEditorWorkspace
+      <div className="space-y-4">
+        {showBackToDashboard ? (
+          <div className="flex items-center justify-between gap-4">
+            <Button
+              type="button"
+              variant="neutral"
+              size="sm"
+              disabled={navigatingBack}
+              onClick={() => void handleBackToDashboard()}
+            >
+              <ArrowLeftIcon />
+              <span>
+                {navigatingBack ? "Saving & returning..." : "Back to dashboard"}
+              </span>
+            </Button>
+          </div>
+        ) : null}
+        <CanvasEditorWorkspace
         designId={designId}
         backgroundSrc={backgroundSrc}
         canvasWidth={canvasWidth}
@@ -931,6 +1003,7 @@ export function CanvasEditor({
         onAppendImageLayers={handleAppendImageLayers}
         onRetrySave={() => void flushAutoSave()}
       />
+      </div>
     </DatasetProvider>
   );
 }

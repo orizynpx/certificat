@@ -17,29 +17,41 @@ export const metadata = {
   title: "Dashboard",
 };
 
+function toStorageApiUrl(storageKey: string): string {
+  const encoded = storageKey
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
+  return `/api/storage/${encoded}`;
+}
+
 async function loadThumbnailDataUrl(
   thumbnailUrl: string | null,
+  backgroundUrl: string,
   ownerUserId: string,
 ): Promise<string | null> {
-  if (!thumbnailUrl) return null;
+  if (thumbnailUrl) {
+    if (
+      thumbnailUrl.startsWith("data:") ||
+      thumbnailUrl.startsWith("http://") ||
+      thumbnailUrl.startsWith("https://")
+    ) {
+      return thumbnailUrl;
+    }
 
-  if (
-    thumbnailUrl.startsWith("data:") ||
-    thumbnailUrl.startsWith("http://") ||
-    thumbnailUrl.startsWith("https://")
-  ) {
-    return thumbnailUrl;
+    try {
+      const filePath = assertStorageKeyOwnership(thumbnailUrl, ownerUserId, [
+        "thumbnails",
+      ]);
+      const bytes = await fs.readFile(filePath);
+      return `data:image/jpeg;base64,${bytes.toString("base64")}`;
+    } catch {
+      // Fall through to background preview if thumbnail file is not yet written
+    }
   }
 
-  try {
-    const filePath = assertStorageKeyOwnership(thumbnailUrl, ownerUserId, [
-      "thumbnails",
-    ]);
-    const bytes = await fs.readFile(filePath);
-    return `data:image/jpeg;base64,${bytes.toString("base64")}`;
-  } catch {
-    return null;
-  }
+  return backgroundUrl ? toStorageApiUrl(backgroundUrl) : null;
 }
 
 async function DashboardContent() {
@@ -62,6 +74,7 @@ async function DashboardContent() {
       canvasHeight: design.canvasHeight,
       thumbnailDataUrl: await loadThumbnailDataUrl(
         design.thumbnailUrl,
+        design.backgroundUrl,
         session.user.id,
       ),
       updatedAt: design.updatedAt.toISOString(),
@@ -78,21 +91,21 @@ function DashboardLoadingSkeleton() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div className="space-y-2">
-          <div className="h-7 w-40 animate-pulse rounded bg-neutral-200 dark:bg-neutral-800" />
-          <div className="h-4 w-64 animate-pulse rounded bg-neutral-200 dark:bg-neutral-800" />
+          <div className="h-7 w-40 animate-pulse rounded-base bg-secondary-background" />
+          <div className="h-4 w-64 animate-pulse rounded-base bg-secondary-background" />
         </div>
-        <div className="h-9 w-28 animate-pulse rounded bg-neutral-200 dark:bg-neutral-800" />
+        <div className="h-9 w-28 animate-pulse rounded-base bg-secondary-background" />
       </div>
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {[0, 1, 2].map((index) => (
           <div
             key={index}
-            className="overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
+            className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow"
           >
-            <div className="aspect-[16/10] animate-pulse bg-neutral-200 dark:bg-neutral-800" />
+            <div className="aspect-[16/10] animate-pulse border-b-2 border-border bg-background" />
             <div className="space-y-2 p-4">
-              <div className="h-5 w-3/4 animate-pulse rounded bg-neutral-200 dark:bg-neutral-800" />
-              <div className="h-3.5 w-1/2 animate-pulse rounded bg-neutral-200 dark:bg-neutral-800" />
+              <div className="h-5 w-3/4 animate-pulse rounded-base bg-background" />
+              <div className="h-3.5 w-1/2 animate-pulse rounded-base bg-background" />
             </div>
           </div>
         ))}
