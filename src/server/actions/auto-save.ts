@@ -1,12 +1,14 @@
 "use server";
 
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import {
   designElements,
   designs,
+  imageAssets,
   type DesignElementStyles,
   type DesignElementType,
 } from "@/db/schema";
@@ -283,6 +285,30 @@ async function executeAutoSaveDesign(
         }
       }
 
+      // Capture existing image-layer storage keys before updating so removed layers can be cleaned up (T023).
+      const previousImageRows = await tx
+        .select({ content: designElements.content })
+        .from(designElements)
+        .where(
+          and(
+            eq(designElements.designId, existingDesign.id),
+            eq(designElements.type, "image"),
+          ),
+        );
+
+      const previousAssetKeys = new Set(
+        previousImageRows
+          .map((row) => row.content?.trim() ?? "")
+          .filter((key) => key.startsWith("assets/")),
+      );
+
+      const incomingAssetKeys = new Set(
+        normalizedRows
+          .filter((row) => row.type === "image")
+          .map((row) => row.content?.trim() ?? "")
+          .filter((key) => key.startsWith("assets/")),
+      );
+
       // Remove layers that were deleted from the canvas.
       if (incomingIds.length === 0) {
         await tx
@@ -321,6 +347,69 @@ async function executeAutoSaveDesign(
             },
             setWhere: eq(designElements.designId, existingDesign.id),
           });
+      }
+
+      // Clean up unreferenced user-owned image_assets removed from this design (FR-022 / T023).
+      const removedAssetCandidates = Array.from(previousAssetKeys).filter(
+        (key) => !incomingAssetKeys.has(key),
+      );
+      const removedAssetKeysToUnlink: string[] = [];
+
+      if (removedAssetCandidates.length > 0) {
+        const ownedRemovedAssets = await tx
+          .select({ id: imageAssets.id, fileUrl: imageAssets.fileUrl })
+          .from(imageAssets)
+          .where(
+            and(
+              eq(imageAssets.userId, userId),
+              inArray(imageAssets.fileUrl, removedAssetCandidates),
+            ),
+          );
+
+        if (ownedRemovedAssets.length > 0) {
+          const candidateUrls = ownedRemovedAssets.map((a) => a.fileUrl);
+
+          const stillReferencedRows = await tx
+            .select({ content: designElements.content })
+            .from(designElements)
+            .innerJoin(designs, eq(designElements.designId, designs.id))
+            .where(
+              and(
+                eq(designs.userId, userId),
+                ne(designElements.designId, existingDesign.id),
+                eq(designElements.type, "image"),
+                inArray(designElements.content, candidateUrls),
+              ),
+            );
+
+          const stillReferencedSet = new Set(
+            stillReferencedRows
+              .map((row) => row.content)
+              .filter((val): val is string => Boolean(val)),
+          );
+
+          const unreferencedAssets = ownedRemovedAssets.filter(
+            (asset) => !stillReferencedSet.has(asset.fileUrl),
+          );
+
+          if (unreferencedAssets.length > 0) {
+            await tx
+              .delete(imageAssets)
+              .where(
+                and(
+                  eq(imageAssets.userId, userId),
+                  inArray(
+                    imageAssets.id,
+                    unreferencedAssets.map((a) => a.id),
+                  ),
+                ),
+              );
+
+            for (const asset of unreferencedAssets) {
+              removedAssetKeysToUnlink.push(asset.fileUrl);
+            }
+          }
+        }
       }
 
       // Regenerate ~400px JPEG preview thumbnail for dashboard listing (Principle VI).
@@ -364,8 +453,28 @@ async function executeAutoSaveDesign(
         .where(eq(designElements.designId, existingDesign.id))
         .orderBy(asc(designElements.zIndex), asc(designElements.createdAt));
 
-      return { design: updatedDesign, elements: savedElements };
+      return {
+        design: updatedDesign,
+        elements: savedElements,
+        removedAssetKeysToUnlink,
+      };
     });
+
+    // Unlink unreferenced removed image asset files best-effort after transaction commit (T023).
+    for (const assetKey of result.removedAssetKeysToUnlink) {
+      try {
+        const absPath = assertStorageKeyOwnership(assetKey, userId, ["assets"]);
+        await fs.unlink(absPath);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code !== "ENOENT") {
+          console.warn(
+            `[autoSaveDesign] Could not unlink removed image asset "${assetKey}":`,
+            err,
+          );
+        }
+      }
+    }
 
     safeRevalidateDashboard();
 

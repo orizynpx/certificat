@@ -44,6 +44,8 @@ export interface DesignElementStyles {
   overflow_behavior?: TextOverflowBehaviorConfig;
   opacity?: number;
   objectFit?: "contain" | "cover" | "fill";
+  /** Original uploaded filename shown in the Layers panel; ignored by renderers. */
+  assetFileName?: string;
 }
 
 /**

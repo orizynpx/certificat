@@ -53,10 +53,25 @@ export class DatasetParseError extends Error {
   }
 }
 
-interface RawRecord {
+export interface ParsedTabularRecord {
   lineNumber: number;
   fields: string[];
 }
+
+export interface ParsedTabularGrid {
+  normalizedText: string;
+  delimiter: DatasetDelimiter | null;
+  records: ParsedTabularRecord[];
+  ignoredEmptyLineNumbers: number[];
+  mixedDelimiterLineNumbers: number[];
+}
+
+export interface ParseTabularGridOptions {
+  delimiter?: DelimiterOption;
+  source?: DatasetSourceType;
+}
+
+type RawRecord = ParsedTabularRecord;
 
 const CANDIDATE_DELIMITERS: readonly DatasetDelimiter[] = [",", "\t", "|"];
 const ALLOWED_DATASET_EXTENSIONS = new Set([".csv", ".txt"]);
@@ -341,12 +356,15 @@ function findMixedDelimiterLines(
 }
 
 /**
- * Parses CSV, delimited TXT, or pasted text lines completely in-memory.
+ * Low-level RFC-4180 tabular grid parser shared by `parseDatasetText` and
+ * the per-placeholder distribution engine (`specs/002-editor-revamp`, T029).
+ * Preserves quoted delimiters, escaped quotes (`""`), embedded newlines,
+ * ignored blank line numbers, and mixed-delimiter markers.
  */
-export function parseDatasetText(
+export function parseTabularGrid(
   rawText: string,
-  options: ParseDatasetOptions,
-): ParsedDataset {
+  options: ParseTabularGridOptions = {},
+): ParsedTabularGrid {
   if (typeof rawText !== "string") {
     throw new DatasetParseError("Dataset input must be plain text.");
   }
@@ -357,22 +375,60 @@ export function parseDatasetText(
     );
   }
 
-  const normalized = normalizeNewlines(rawText);
+  const source = options.source ?? "paste";
+  const normalizedText = normalizeNewlines(rawText);
   const explicit = mapExplicitDelimiter(options.delimiter ?? "auto");
   const delimiter =
     explicit === "auto"
-      ? detectDatasetDelimiter(normalized, options.source)
+      ? detectDatasetDelimiter(normalizedText, source)
       : explicit;
+
+  const { records, ignoredEmptyLineNumbers } =
+    delimiter === null
+      ? parseSingleColumnRecords(normalizedText)
+      : parseDelimitedRecords(normalizedText, delimiter);
+
+  const expectedCols = records[0]?.fields.length ?? 0;
+  const mixedDelimiterLineNumbers =
+    records.length > 0
+      ? findMixedDelimiterLines(
+          normalizedText,
+          delimiter,
+          records,
+          expectedCols,
+        )
+      : [];
+
+  return {
+    normalizedText,
+    delimiter,
+    records,
+    ignoredEmptyLineNumbers,
+    mixedDelimiterLineNumbers,
+  };
+}
+
+/**
+ * Parses CSV, delimited TXT, or pasted text lines completely in-memory.
+ */
+export function parseDatasetText(
+  rawText: string,
+  options: ParseDatasetOptions,
+): ParsedDataset {
+  const {
+    normalizedText: normalized,
+    delimiter,
+    records,
+    ignoredEmptyLineNumbers,
+  } = parseTabularGrid(rawText, {
+    delimiter: options.delimiter ?? "auto",
+    source: options.source,
+  });
 
   const hasHeaderRow =
     options.hasHeaderRow !== undefined
       ? options.hasHeaderRow
       : options.source !== "paste";
-
-  const { records, ignoredEmptyLineNumbers } =
-    delimiter === null
-      ? parseSingleColumnRecords(normalized)
-      : parseDelimitedRecords(normalized, delimiter);
 
   if (records.length === 0) {
     return {
