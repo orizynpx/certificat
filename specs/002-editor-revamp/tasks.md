@@ -33,8 +33,8 @@ description: "Task list for Editor Revamp — Neobrutalist UI, Unified Layers & 
 
 **Purpose**: Install the remaining shadcn/Base UI primitives and verify the blue neobrutalist token foundation.
 
-- [ ] T001 Install missing shadcn primitives into `src/components/ui/` using the existing `components.json` config: run `npx shadcn@latest add badge card checkbox dialog dropdown-menu input label select separator tabs textarea tooltip`; confirm Base UI, CVA, and `lucide-react` imports resolve and no duplicate packages are added.
-- [ ] T002 [P] Verify and complete the blue neobrutalist design tokens in `src/app/globals.css` and theme wiring in `src/app/layout.tsx`: `--background`, `--main`, `--secondary-background`, `--main-foreground`, `--border`, `--shadow`, `--spacing-boxShadowX/Y`, `--radius-base`, heading/body weights, focus ring, and usable dark-mode tokens, with root background/foreground consuming them.
+- [x] T001 Install missing shadcn primitives into `src/components/ui/` using the existing `components.json` config: run `npx shadcn@latest add badge card checkbox dialog dropdown-menu input label select separator tabs textarea tooltip`; confirm Base UI, CVA, and `lucide-react` imports resolve and no duplicate packages are added.
+- [x] T002 [P] Verify and complete the blue neobrutalist design tokens in `src/app/globals.css` and theme wiring in `src/app/layout.tsx`: `--background`, `--main`, `--secondary-background`, `--main-foreground`, `--border`, `--shadow`, `--spacing-boxShadowX/Y`, `--radius-base`, heading/body weights, focus ring, and usable dark-mode tokens, with root background/foreground consuming them.
 
 ---
 
@@ -44,8 +44,8 @@ description: "Task list for Editor Revamp — Neobrutalist UI, Unified Layers & 
 
 **⚠️ CRITICAL**: Complete this phase before starting any user story.
 
-- [ ] T003 [P] Normalize form primitives in `src/components/ui/button.tsx`, `src/components/ui/input.tsx`, `src/components/ui/textarea.tsx`, `src/components/ui/label.tsx`, `src/components/ui/checkbox.tsx`, `src/components/ui/select.tsx`, and `src/components/ui/badge.tsx` to the neobrutalist token vocabulary (`border-2`, `border-border`, `rounded-base`, `shadow-shadow`, `bg-main`/`bg-secondary-background`, hover translate, `focus-visible:ring-2`, disabled/error states) per plan Workstream A.
-- [ ] T004 [P] Normalize overlay/layout primitives in `src/components/ui/dialog.tsx`, `src/components/ui/dropdown-menu.tsx`, `src/components/ui/tabs.tsx`, `src/components/ui/card.tsx`, `src/components/ui/separator.tsx`, and `src/components/ui/tooltip.tsx`: thick borders, offset shadow, opaque/readable content backgrounds, accessible focus outlines, and Base UI keyboard/focus behavior preserved.
+- [x] T003 [P] Normalize form primitives in `src/components/ui/button.tsx`, `src/components/ui/input.tsx`, `src/components/ui/textarea.tsx`, `src/components/ui/label.tsx`, `src/components/ui/checkbox.tsx`, `src/components/ui/select.tsx`, and `src/components/ui/badge.tsx` to the neobrutalist token vocabulary (`border-2`, `border-border`, `rounded-base`, `shadow-shadow`, `bg-main`/`bg-secondary-background`, hover translate, `focus-visible:ring-2`, disabled/error states) per plan Workstream A.
+- [x] T004 [P] Normalize overlay/layout primitives in `src/components/ui/dialog.tsx`, `src/components/ui/dropdown-menu.tsx`, `src/components/ui/tabs.tsx`, `src/components/ui/card.tsx`, `src/components/ui/separator.tsx`, and `src/components/ui/tooltip.tsx`: thick borders, offset shadow, opaque/readable content backgrounds, accessible focus outlines, and Base UI keyboard/focus behavior preserved.
 
 **Checkpoint**: Shared neobrutalist primitives are ready; all story UI must compose these.
 
@@ -59,12 +59,12 @@ description: "Task list for Editor Revamp — Neobrutalist UI, Unified Layers & 
 
 ### Implementation for User Story 1
 
-- [ ] T005 [P] [US1] Restyle the landing page in `src/app/page.tsx` with shared `Button`, `Badge`, and `Card` primitives, neobrutalist hero/feature/step sections, responsive layout, and accessible headings/links.
-- [ ] T006 [P] [US1] Restyle auth shell and forms in `src/app/(auth)/layout.tsx`, `src/app/(auth)/sign-in/page.tsx`, `src/app/(auth)/sign-up/page.tsx`, and `src/app/(auth)/reset-password/page.tsx` using `Card`, `Label`, `Input`, `Button`, and themed inline alerts; preserve all existing auth calls and error/resend states.
-- [ ] T007 [P] [US1] Restyle authenticated shell and dashboard in `src/app/(dashboard)/layout.tsx`, `src/components/dashboard/DashboardClient.tsx`, and `src/components/auth/SignOutButton.tsx` with themed header, empty state, design cards, create/rename/delete controls, confirmation panel, notices, and focus states; preserve API/action behavior.
-- [ ] T008 [P] [US1] Restyle the global error state in `src/app/error.tsx` with a themed alert panel and retry `Button`, readable error digest, and keyboard focus.
-- [ ] T009 [P] [US1] Restyle `src/components/export/ExportStatusModal.tsx` to use shared `Dialog`, `Card`, `Badge`, `Button`, and progress styling while preserving polling, job selection, expiry, failure text, and download links.
-- [ ] T010 [US1] Audit the restyled pages/components in `src/app/`, `src/components/dashboard/`, `src/components/auth/`, and `src/components/export/` against `specs/002-editor-revamp/quickstart.md` Scenario 1: remove leftover legacy neutral styling, fix keyboard focus/menu/dialog behavior, verify contrast and narrow-viewport wrapping, and ensure no unstyled default controls remain.
+- [x] T005 [P] [US1] Restyle the landing page in `src/app/page.tsx` with shared `Button`, `Badge`, and `Card` primitives, neobrutalist hero/feature/step sections, responsive layout, and accessible headings/links.
+- [x] T006 [P] [US1] Restyle auth shell and forms in `src/app/(auth)/layout.tsx`, `src/app/(auth)/sign-in/page.tsx`, `src/app/(auth)/sign-up/page.tsx`, and `src/app/(auth)/reset-password/page.tsx` using `Card`, `Label`, `Input`, `Button`, and themed inline alerts; preserve all existing auth calls and error/resend states.
+- [x] T007 [P] [US1] Restyle authenticated shell and dashboard in `src/app/(dashboard)/layout.tsx`, `src/components/dashboard/DashboardClient.tsx`, and `src/components/auth/SignOutButton.tsx` with themed header, empty state, design cards, create/rename/delete controls, confirmation panel, notices, and focus states; preserve API/action behavior.
+- [x] T008 [P] [US1] Restyle the global error state in `src/app/error.tsx` with a themed alert panel and retry `Button`, readable error digest, and keyboard focus.
+- [x] T009 [P] [US1] Restyle `src/components/export/ExportStatusModal.tsx` to use shared `Dialog`, `Card`, `Badge`, `Button`, and progress styling while preserving polling, job selection, expiry, failure text, and download links.
+- [x] T010 [US1] Audit the restyled pages/components in `src/app/`, `src/components/dashboard/`, `src/components/auth/`, and `src/components/export/` against `specs/002-editor-revamp/quickstart.md` Scenario 1: remove leftover legacy neutral styling, fix keyboard focus/menu/dialog behavior, verify contrast and narrow-viewport wrapping, and ensure no unstyled default controls remain.
 
 **Checkpoint**: US1 pages and dialogs pass the visual/accessibility audit on their own.
 

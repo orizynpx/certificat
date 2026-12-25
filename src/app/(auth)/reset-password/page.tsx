@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { requestPasswordReset, resetPassword } from "@/lib/auth-client";
 
 function ResetPasswordForm() {
@@ -91,21 +94,19 @@ function ResetPasswordForm() {
   if (token) {
     return (
       <div className="space-y-6">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-heading tracking-tight">
             Set a new password
           </h1>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+          <p className="text-sm text-foreground/75">
             Enter a new password for your CertifiCat account.
           </p>
         </div>
 
         <form onSubmit={handleConfirmReset} className="space-y-4">
-          <div className="space-y-1">
-            <label htmlFor="new-password" className="block text-sm font-medium">
-              New password
-            </label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="new-password">New password</Label>
+            <Input
               id="new-password"
               name="newPassword"
               type="password"
@@ -114,19 +115,13 @@ function ResetPasswordForm() {
               autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
               placeholder="At least 8 characters"
             />
           </div>
 
-          <div className="space-y-1">
-            <label
-              htmlFor="confirm-password"
-              className="block text-sm font-medium"
-            >
-              Confirm new password
-            </label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="confirm-password">Confirm new password</Label>
+            <Input
               id="confirm-password"
               name="confirmPassword"
               type="password"
@@ -135,29 +130,30 @@ function ResetPasswordForm() {
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
             />
           </div>
 
           {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
+            <p
+              role="alert"
+              className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2 text-sm font-heading text-destructive shadow-shadow"
+            >
               {error}
             </p>
           ) : null}
 
           {success ? (
-            <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+            <p
+              role="status"
+              className="rounded-base border-2 border-border bg-chart-4/30 px-3 py-2 text-sm font-heading text-foreground shadow-shadow"
+            >
               {success}
             </p>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={pending}
-            className="w-full rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
-          >
+          <Button type="submit" disabled={pending} className="w-full">
             {pending ? "Updating password..." : "Update password"}
-          </button>
+          </Button>
         </form>
       </div>
     );
@@ -165,21 +161,19 @@ function ResetPasswordForm() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
+      <div className="space-y-1.5">
+        <h1 className="text-2xl font-heading tracking-tight">
           Reset your password
         </h1>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-foreground/75">
           Enter your email address and we&apos;ll send you a reset link.
         </p>
       </div>
 
       <form onSubmit={handleRequestReset} className="space-y-4">
-        <div className="space-y-1">
-          <label htmlFor="email" className="block text-sm font-medium">
-            Email
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input
             id="email"
             name="email"
             type="email"
@@ -187,37 +181,38 @@ function ResetPasswordForm() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
             placeholder="you@example.com"
           />
         </div>
 
         {error ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
+          <p
+            role="alert"
+            className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2 text-sm font-heading text-destructive shadow-shadow"
+          >
             {error}
           </p>
         ) : null}
 
         {success ? (
-          <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+          <p
+            role="status"
+            className="rounded-base border-2 border-border bg-chart-4/30 px-3 py-2 text-sm font-heading text-foreground shadow-shadow"
+          >
             {success}
           </p>
         ) : null}
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-full rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
-        >
+        <Button type="submit" disabled={pending} className="w-full">
           {pending ? "Sending reset link..." : "Send reset link"}
-        </button>
+        </Button>
       </form>
 
-      <p className="text-center text-sm text-neutral-600 dark:text-neutral-400">
+      <p className="text-center text-sm text-foreground/75">
         Remembered your password?{" "}
         <Link
           href="/sign-in"
-          className="font-medium text-neutral-900 hover:underline dark:text-neutral-100"
+          className="rounded-base font-heading text-foreground underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           Sign in
         </Link>
@@ -230,7 +225,7 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="py-8 text-center text-sm text-neutral-500">
+        <div className="py-8 text-center text-sm text-foreground/75">
           Loading...
         </div>
       }

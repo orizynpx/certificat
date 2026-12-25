@@ -1,6 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -13,32 +24,38 @@ export default function GlobalError({ error, reset }: ErrorPageProps) {
   }, [error]);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-6 py-16 text-center">
-      <div className="max-w-md space-y-4">
-        <p className="text-sm font-medium uppercase tracking-wider text-neutral-500">
-          Something went wrong
-        </p>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          An unexpected error occurred
-        </h1>
-        <p className="text-sm text-neutral-600">
-          {error.message || "Please try again or return to the home page."}
-        </p>
-        {error.digest ? (
-          <p className="font-mono text-xs text-neutral-400">
-            Error ID: {error.digest}
-          </p>
-        ) : null}
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={() => reset()}
-            className="inline-flex items-center justify-center rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-700"
-          >
-            Try again
-          </button>
-        </div>
-      </div>
+    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-16 text-foreground">
+      <Card role="alert" className="w-full max-w-md text-center">
+        <CardHeader className="items-center">
+          <Badge variant="destructive" className="uppercase tracking-wider">
+            Something went wrong
+          </Badge>
+          <CardTitle className="pt-2 text-2xl">
+            An unexpected error occurred
+          </CardTitle>
+          <CardDescription>
+            {error.message || "Please try again or return to the home page."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {error.digest ? (
+            <p className="rounded-base border-2 border-border bg-background px-3 py-1.5 font-mono text-xs text-foreground/80">
+              Error ID: {error.digest}
+            </p>
+          ) : null}
+          <div className="flex flex-col justify-center gap-3 sm:flex-row">
+            <Button type="button" onClick={() => reset()}>
+              Try again
+            </Button>
+            <Link
+              href="/"
+              className={cn(buttonVariants({ variant: "neutral" }))}
+            >
+              Back home
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
     </main>
   );
 }

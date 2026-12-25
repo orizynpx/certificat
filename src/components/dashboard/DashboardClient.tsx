@@ -3,6 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { deleteDesignAction } from "@/server/actions/delete-design";
 import { updateDesignTitleAction } from "@/server/actions/designs";
 
@@ -193,172 +206,165 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-heading tracking-tight sm:text-3xl">
             Your Designs
           </h1>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+          <p className="text-sm text-foreground/75">
             {designs.length === 0
               ? "Upload a PNG or JPEG template background to create your first personalized design."
               : `${designs.length} saved ${designs.length === 1 ? "design" : "designs"}, sorted by last opened.`}
           </p>
         </div>
 
-        <button
+        <Button
           type="button"
+          variant={showCreateForm ? "neutral" : "default"}
           onClick={() => {
             setShowCreateForm((prev) => !prev);
             setCreateError(null);
           }}
-          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
         >
           {showCreateForm ? "Close" : "+ New Design"}
-        </button>
+        </Button>
       </div>
 
       {/* Create Design Upload Panel */}
       {showCreateForm ? (
-        <form
-          onSubmit={handleCreateDesign}
-          className="space-y-4 rounded-lg border border-neutral-200 bg-white p-5 shadow-xs dark:border-neutral-800 dark:bg-neutral-900"
-        >
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold">Create New Design</h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        <Card>
+          <CardHeader>
+            <CardTitle>Create New Design</CardTitle>
+            <CardDescription>
               Upload a PNG or JPEG template background. Its intrinsic pixel
               dimensions become your design&apos;s canvas size.
-            </p>
-          </div>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleCreateDesign} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="new-design-title">Title (optional)</Label>
+                  <Input
+                    id="new-design-title"
+                    type="text"
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="e.g. Certificate of Completion"
+                  />
+                </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label
-                htmlFor="new-design-title"
-                className="block text-sm font-medium"
-              >
-                Title (optional)
-              </label>
-              <input
-                id="new-design-title"
-                type="text"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="e.g. Certificate of Completion"
-                className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
-              />
-            </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="new-design-background">
+                    Background Template (PNG or JPEG)
+                  </Label>
+                  <Input
+                    id="new-design-background"
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    required
+                    onChange={(e) =>
+                      setBackgroundFile(e.target.files?.[0] ?? null)
+                    }
+                    className="h-auto py-1.5"
+                  />
+                </div>
+              </div>
 
-            <div className="space-y-1">
-              <label
-                htmlFor="new-design-background"
-                className="block text-sm font-medium"
-              >
-                Background Template (PNG or JPEG)
-              </label>
-              <input
-                id="new-design-background"
-                type="file"
-                accept="image/png,image/jpeg"
-                required
-                onChange={(e) =>
-                  setBackgroundFile(e.target.files?.[0] ?? null)
-                }
-                className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-1.5 text-sm file:mr-3 file:rounded file:border-0 file:bg-neutral-100 file:px-2.5 file:py-1 file:text-xs file:font-medium dark:border-neutral-700 dark:file:bg-neutral-800"
-              />
-            </div>
-          </div>
+              {createError ? (
+                <p
+                  role="alert"
+                  className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2 text-sm font-heading text-destructive shadow-shadow"
+                >
+                  {createError}
+                </p>
+              ) : null}
 
-          {createError ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
-              {createError}
-            </p>
-          ) : null}
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setShowCreateForm(false);
-                setCreateError(null);
-              }}
-              className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={creating}
-              className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
-            >
-              {creating ? "Creating..." : "Create Design"}
-            </button>
-          </div>
-        </form>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  onClick={() => {
+                    setShowCreateForm(false);
+                    setCreateError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={creating}>
+                  {creating ? "Creating..." : "Create Design"}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
       ) : null}
 
       {actionNotice ? (
         <div
           role="status"
-          className="flex items-center justify-between rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-base border-2 border-border bg-chart-3/40 px-4 py-2.5 text-sm font-heading text-foreground shadow-shadow"
         >
           <span>{actionNotice}</span>
-          <button
+          <Button
             type="button"
+            variant="neutral"
+            size="xs"
             onClick={() => setActionNotice(null)}
-            className="text-xs font-medium underline"
           >
             Dismiss
-          </button>
+          </Button>
         </div>
       ) : null}
 
       {actionError ? (
         <div
           role="alert"
-          className="flex items-center justify-between rounded-md bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-base border-2 border-border bg-destructive/15 px-4 py-2.5 text-sm font-heading text-destructive shadow-shadow"
         >
           <span>{actionError}</span>
-          <button
+          <Button
             type="button"
+            variant="neutral"
+            size="xs"
             onClick={() => setActionError(null)}
-            className="text-xs font-medium underline"
           >
             Dismiss
-          </button>
+          </Button>
         </div>
       ) : null}
 
       {/* Designs Grid or Empty State */}
       {designs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-white px-6 py-16 text-center dark:border-neutral-800 dark:bg-neutral-900">
-          <h2 className="text-base font-semibold">No designs yet</h2>
-          <p className="mt-1 max-w-md text-sm text-neutral-600 dark:text-neutral-400">
-            Start by uploading a PNG or JPEG certificate template. Your layouts
-            auto-save with thumbnail previews right here.
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowCreateForm(true)}
-            className="mt-4 rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
-          >
-            + Upload Template Background
-          </button>
-        </div>
+        <Card className="border-dashed text-center">
+          <CardContent className="flex flex-col items-center justify-center gap-3 py-10">
+            <Badge variant="default">Empty workspace</Badge>
+            <h2 className="text-lg font-heading">No designs yet</h2>
+            <p className="max-w-md text-sm text-foreground/75">
+              Start by uploading a PNG or JPEG certificate template. Your
+              layouts auto-save with thumbnail previews right here.
+            </p>
+            <Button
+              type="button"
+              onClick={() => setShowCreateForm(true)}
+              className="mt-2"
+            >
+              + Upload Template Background
+            </Button>
+          </CardContent>
+        </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {designs.map((design) => {
             const isRenaming = renamingId === design.id;
             const isConfirmingDelete = confirmDeleteId === design.id;
             const isDeleting = deletingId === design.id;
 
             return (
-              <article
-                key={design.id}
-                className="flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-xs transition-shadow hover:shadow-sm dark:border-neutral-800 dark:bg-neutral-900"
-              >
+              <Card key={design.id} size="sm" className="pt-0">
                 {/* Preview Thumbnail */}
                 <Link
                   href={`/designs/${design.id}`}
-                  className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden border-b border-neutral-200 bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-950"
+                  className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden border-b-2 border-border bg-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   {design.thumbnailDataUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -368,8 +374,8 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                       className="h-full w-full object-contain"
                     />
                   ) : (
-                    <div className="flex flex-col items-center justify-center gap-1 px-4 text-center text-neutral-500">
-                      <span className="text-xs font-medium uppercase tracking-wider">
+                    <div className="flex flex-col items-center justify-center gap-1 px-4 text-center text-foreground/70">
+                      <span className="text-xs font-heading uppercase tracking-wider">
                         Preview Pending
                       </span>
                       <span className="font-mono text-xs">
@@ -377,127 +383,137 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                       </span>
                     </div>
                   )}
-                  <span className="absolute right-2 bottom-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-white">
+                  <Badge
+                    variant="neutral"
+                    className="absolute right-2 bottom-2 font-mono text-[11px]"
+                  >
                     {design.canvasWidth} × {design.canvasHeight}
-                  </span>
+                  </Badge>
                 </Link>
 
                 {/* Card Body */}
-                <div className="flex flex-1 flex-col justify-between gap-3 p-4">
-                  <div className="space-y-1.5">
-                    {isRenaming ? (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void submitRename(design.id);
-                        }}
-                        className="flex items-center gap-1.5"
+                <CardContent className="flex-1 space-y-2">
+                  {isRenaming ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void submitRename(design.id);
+                      }}
+                      className="flex flex-wrap items-center gap-1.5"
+                    >
+                      <Input
+                        type="text"
+                        aria-label="Design title"
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        autoFocus
+                        disabled={renamePending}
+                        className="h-8 min-w-0 flex-1 text-sm"
+                      />
+                      <Button
+                        type="submit"
+                        size="xs"
+                        disabled={renamePending}
                       >
-                        <input
-                          type="text"
-                          aria-label="Design title"
-                          value={renameDraft}
-                          onChange={(e) => setRenameDraft(e.target.value)}
-                          autoFocus
-                          disabled={renamePending}
-                          className="min-w-0 flex-1 rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm font-medium outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-neutral-100"
-                        />
-                        <button
-                          type="submit"
-                          disabled={renamePending}
-                          className="rounded bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
-                        >
-                          {renamePending ? "..." : "Save"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRenamingId(null);
-                            setRenameDraft("");
-                          }}
-                          disabled={renamePending}
-                          className="rounded border border-neutral-300 px-2 py-1 text-xs hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                        >
-                          Cancel
-                        </button>
-                      </form>
-                    ) : (
-                      <h2 className="truncate text-base font-semibold">
-                        <Link
-                          href={`/designs/${design.id}`}
-                          className="hover:underline"
-                        >
-                          {design.title}
-                        </Link>
-                      </h2>
-                    )}
+                        {renamePending ? "..." : "Save"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="neutral"
+                        size="xs"
+                        onClick={() => {
+                          setRenamingId(null);
+                          setRenameDraft("");
+                        }}
+                        disabled={renamePending}
+                      >
+                        Cancel
+                      </Button>
+                    </form>
+                  ) : (
+                    <h2 className="truncate text-base font-heading">
+                      <Link
+                        href={`/designs/${design.id}`}
+                        className="rounded-base underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      >
+                        {design.title}
+                      </Link>
+                    </h2>
+                  )}
 
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Last opened{" "}
-                      <time dateTime={design.lastOpenedAt}>
-                        {formatLastOpened(design.lastOpenedAt)}
-                      </time>
-                    </p>
-                  </div>
+                  <p className="text-xs text-foreground/70">
+                    Last opened{" "}
+                    <time dateTime={design.lastOpenedAt}>
+                      {formatLastOpened(design.lastOpenedAt)}
+                    </time>
+                  </p>
+                </CardContent>
 
-                  {/* Delete Confirmation or Action Buttons */}
+                {/* Delete Confirmation or Action Footer */}
+                <CardFooter className="flex-col items-stretch gap-2">
                   {isConfirmingDelete ? (
-                    <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-2.5 dark:border-red-900/60 dark:bg-red-950/40">
-                      <p className="text-xs text-red-800 dark:text-red-200">
+                    <div className="space-y-2 rounded-base border-2 border-border bg-destructive/15 p-2.5">
+                      <p className="text-xs font-heading text-destructive">
                         Permanently delete this design, its elements, and
                         associated files?
                       </p>
-                      <div className="flex items-center justify-end gap-2">
-                        <button
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Button
                           type="button"
+                          variant="neutral"
+                          size="xs"
                           onClick={() => setConfirmDeleteId(null)}
                           disabled={isDeleting}
-                          className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800"
                         >
                           Cancel
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="destructive"
+                          size="xs"
                           onClick={() => void confirmDelete(design.id)}
                           disabled={isDeleting}
-                          className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-500 disabled:opacity-50"
                         >
                           {isDeleting ? "Deleting..." : "Confirm Delete"}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <Link
                         href={`/designs/${design.id}`}
-                        className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
+                        className={cn(
+                          buttonVariants({ variant: "default", size: "xs" }),
+                        )}
                       >
                         Open
                       </Link>
                       <div className="flex items-center gap-2">
-                        <button
+                        <Button
                           type="button"
+                          variant="neutral"
+                          size="xs"
                           onClick={() => startRename(design)}
-                          className="rounded-md border border-neutral-300 px-2.5 py-1.5 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
                         >
                           Rename
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="destructive"
+                          size="xs"
                           onClick={() => {
                             setRenamingId(null);
                             setActionError(null);
                             setConfirmDeleteId(design.id);
                           }}
-                          className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40"
                         >
                           Delete
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}
-                </div>
-              </article>
+                </CardFooter>
+              </Card>
             );
           })}
         </div>

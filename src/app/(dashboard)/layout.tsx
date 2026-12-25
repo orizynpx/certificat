@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { Badge } from "@/components/ui/badge";
 import { getCurrentSession } from "@/server/auth-guard";
 
 async function AuthenticatedShell({ children }: { children: ReactNode }) {
@@ -13,18 +14,24 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <header className="border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
+      <header className="border-b-2 border-border bg-secondary-background">
+        <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
           <Link
             href="/dashboard"
-            className="text-base font-semibold tracking-tight"
+            className="flex items-center gap-2.5 rounded-base text-base font-heading tracking-tight focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            CertifiCat
-          </Link>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-neutral-600 dark:text-neutral-400">
-              {session.user.email}
+            <span className="flex size-8 items-center justify-center rounded-base border-2 border-border bg-main text-xs font-heading text-main-foreground shadow-shadow">
+              C
             </span>
+            <span>CertifiCat</span>
+          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge
+              variant="neutral"
+              className="max-w-[220px] truncate font-base sm:max-w-xs"
+            >
+              {session.user.email}
+            </Badge>
             <SignOutButton />
           </div>
         </div>
@@ -46,10 +53,10 @@ export default function DashboardLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-neutral-50 dark:bg-neutral-950">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Suspense
         fallback={
-          <div className="flex flex-1 items-center justify-center p-8 text-sm text-neutral-500">
+          <div className="flex flex-1 items-center justify-center p-8 text-sm font-heading text-foreground/75">
             Loading workspace...
           </div>
         }
