@@ -167,7 +167,7 @@
 
 - [ ] T034 Align text overflow style schema to `styles.overflow_behavior.mode` across `src/db/schema.ts`, `src/lib/rendering/text-measurement.ts`, `src/components/editor/CanvasEditor.tsx`, and `src/server/actions/export-single.ts` per Constitution V (contradicts)
 - [ ] T035 Add automated unit and integration tests (Vitest) covering server-side ownership enforcement in `src/server/auth-guard.ts` and all 5 overflow modes in `src/lib/rendering/text-measurement.ts` under `tests/integration/` and `tests/unit/` per Constitution II & V (missing)
-- [ ] T036 Implement authenticated storage serving route `src/app/api/storage/[...key]/route.ts` (enforcing user ownership) and editor page `src/app/(dashboard)/designs/[id]/page.tsx` wiring `CanvasEditor` to persisted designs per US2/AC1-AC4 (partial)
+- [x] T036 Implement authenticated storage serving route `src/app/api/storage/[...key]/route.ts` (enforcing user ownership) and editor page `src/app/(dashboard)/designs/[id]/page.tsx` wiring `CanvasEditor` to persisted designs per US2/AC1-AC4 (partial)
 - [x] T037 Replace default Next.js landing page in `src/app/page.tsx` with CertifiCat entry/redirect to `/dashboard` or `/sign-in` per US1/AC3 (partial)
 
 ---
