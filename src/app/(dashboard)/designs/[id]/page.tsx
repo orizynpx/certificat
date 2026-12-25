@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 import {
   CanvasEditor,
   type EditorElement,
@@ -26,13 +27,26 @@ function toBackgroundSrc(storageKey: string): string {
   return `/api/storage/${encodedKey}`;
 }
 
+function DesignEditorLoading() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading design editor">
+      <div className="h-5 w-36 animate-pulse rounded-base bg-secondary-background" />
+      <div className="flex min-h-[60vh] items-center justify-center rounded-base border-2 border-border bg-secondary-background shadow-shadow">
+        <p className="text-sm font-heading text-foreground/75">
+          Loading design editor...
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Authenticated design editor page wiring persisted design geometry, background,
  * and elements into `CanvasEditor` with server-side ownership enforcement.
  */
-export default async function DesignEditorPage({
+async function DesignEditorContent({
   params,
-}: PageProps<"/designs/[id]">) {
+}: Pick<PageProps<"/designs/[id]">, "params">) {
   const { id } = await params;
   const session = await getCurrentSession();
 
@@ -92,5 +106,15 @@ export default async function DesignEditorPage({
         initialUpdatedAt={design.updatedAt.toISOString()}
       />
     </div>
+  );
+}
+
+export default function DesignEditorPage({
+  params,
+}: PageProps<"/designs/[id]">) {
+  return (
+    <Suspense fallback={<DesignEditorLoading />}>
+      <DesignEditorContent params={params} />
+    </Suspense>
   );
 }
