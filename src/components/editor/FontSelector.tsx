@@ -45,8 +45,6 @@ export interface FontSelectorProps {
   onDeleteFont?: (fontId: string) => Promise<boolean>;
 }
 
-const UPLOAD_FONT_ACTION_VALUE = "__upload_custom_font__";
-
 /**
  * Blue neobrutalist font picker + custom font manager dialog (`.ttf` / `.woff2`).
  * Lists user-uploaded custom fonts alongside built-in web fonts and lets users
@@ -150,13 +148,6 @@ export function FontSelector({
         disabled={disabled}
         onValueChange={(nextValue) => {
           if (!nextValue) return;
-          if (nextValue === UPLOAD_FONT_ACTION_VALUE) {
-            setLocalError(null);
-            setUploadNotice(null);
-            onClearError?.();
-            setDialogOpen(true);
-            return;
-          }
           onChange(nextValue);
         }}
       >
@@ -215,21 +206,6 @@ export function FontSelector({
               </SelectItem>
             ))}
           </SelectGroup>
-
-          {onUploadFont ? (
-            <>
-              <SelectSeparator />
-              <SelectGroup>
-                <SelectItem
-                  value={UPLOAD_FONT_ACTION_VALUE}
-                  className="font-heading text-foreground"
-                >
-                  <UploadIcon className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>Upload custom font (.ttf / .woff2)…</span>
-                </SelectItem>
-              </SelectGroup>
-            </>
-          ) : null}
         </SelectContent>
       </Select>
 
