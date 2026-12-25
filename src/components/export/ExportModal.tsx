@@ -1,15 +1,18 @@
 "use client";
 
 import {
+  CircleCheckIcon,
   DownloadIcon,
   FolderArchiveIcon,
+  LoaderCircleIcon,
+  XIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DatasetFileUploadControls } from "@/components/editor/DatasetPanel";
 import { useDataset } from "@/components/editor/DatasetProvider";
 import { PlaceholderDataFields } from "@/components/editor/PlaceholderDataFields";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -34,6 +37,7 @@ import {
   validateDatasetState,
 } from "@/lib/datasets/dataset-state";
 import type { DatasetValidationIssue } from "@/lib/datasets/validator";
+import { cn } from "@/lib/utils";
 
 export interface ExportModalProps {
   open: boolean;
@@ -47,12 +51,23 @@ export interface ExportModalProps {
 
 interface ActiveExportJob {
   id: string;
+  format: ExportFormat;
   status: ExportJobStatus;
   processedCount: number;
   totalCount: number;
   errorMessage: string | null;
   downloadUrl: string | null;
   expiresAt: string | null;
+}
+
+function formatArchiveExpiry(isoDate: string | null): string | null {
+  if (!isoDate) return null;
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
 }
 
 function previewOutputFilename(
@@ -109,6 +124,11 @@ export function ExportModal({
     [],
   );
   const [activeJob, setActiveJob] = useState<ActiveExportJob | null>(null);
+  const [dismissedCompletedJobId, setDismissedCompletedJobId] = useState<
+    string | null
+  >(null);
+  const completionDownloadRef = useRef<HTMLAnchorElement | null>(null);
+  const completionDismissRef = useRef<HTMLButtonElement | null>(null);
 
   // Build preview table headers and rows from canonical shared state
   const canonicalPreview = useMemo<{
@@ -190,27 +210,37 @@ export function ExportModal({
     );
   }, [canonicalPreview.rows, filenamePattern, format, selectedRowIndices]);
 
+  const activeJobId = activeJob?.id ?? null;
+  const activeJobStatus = activeJob?.status ?? null;
+  const isExportInProgress =
+    activeJobStatus === "pending" || activeJobStatus === "processing";
+  const showCompletionPopup = Boolean(
+    activeJob &&
+      activeJob.status === "completed" &&
+      dismissedCompletedJobId !== activeJob.id,
+  );
+
   // Poll job status while pending/processing
   useEffect(() => {
     if (
       !open ||
-      !activeJob ||
-      (activeJob.status !== "pending" && activeJob.status !== "processing")
+      !activeJobId ||
+      (activeJobStatus !== "pending" && activeJobStatus !== "processing")
     ) {
       return;
     }
 
     let cancelled = false;
-    const jobId = activeJob.id;
 
     const poll = async () => {
       try {
-        const res = await fetch(`/api/exports/${jobId}`, {
+        const res = await fetch(`/api/exports/${activeJobId}`, {
           cache: "no-store",
         });
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as {
           id: string;
+          format?: ExportFormat;
           status: ExportJobStatus;
           processed_count: number;
           total_count: number;
@@ -219,15 +249,16 @@ export function ExportModal({
           expires_at: string | null;
         };
         if (cancelled) return;
-        setActiveJob({
+        setActiveJob((prev) => ({
           id: data.id,
+          format: data.format ?? prev?.format ?? "png",
           status: data.status,
           processedCount: data.processed_count,
           totalCount: data.total_count,
           errorMessage: data.error_message,
           downloadUrl: data.download_url,
           expiresAt: data.expires_at,
-        });
+        }));
       } catch {
         // Keep polling on transient network errors
       }
@@ -242,7 +273,42 @@ export function ExportModal({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [activeJob, open]);
+  }, [activeJobId, activeJobStatus, open]);
+
+  // Focus primary action and intercept Escape to dismiss only the completion popup
+  useEffect(() => {
+    if (!showCompletionPopup) return;
+
+    const focusTarget =
+      completionDownloadRef.current ?? completionDismissRef.current;
+    focusTarget?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setDismissedCompletedJobId(activeJobId);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [activeJobId, showCompletionPopup]);
+
+  function dismissCompletionPopup() {
+    if (activeJob) {
+      setDismissedCompletedJobId(activeJob.id);
+    }
+  }
+
+  function handleClose() {
+    if (activeJob?.status === "completed") {
+      setDismissedCompletedJobId(activeJob.id);
+    }
+    onClose();
+  }
 
   function resetRowExclusions() {
     setExcludedRowIndices(new Set());
@@ -283,6 +349,7 @@ export function ExportModal({
     setSubmitError(null);
     setServerIssues([]);
     setActiveJob(null);
+    setDismissedCompletedJobId(null);
 
     try {
       const formData = new FormData();
@@ -320,6 +387,7 @@ export function ExportModal({
 
       const startedJob: ActiveExportJob = {
         id: payload.job_id,
+        format,
         status: payload.status ?? "pending",
         processedCount: 0,
         totalCount: payload.total_count ?? selectedRowIndices.length,
@@ -342,7 +410,8 @@ export function ExportModal({
   const canSubmit =
     exportValidation.valid &&
     selectedRowIndices.length > 0 &&
-    !submitting;
+    !submitting &&
+    !isExportInProgress;
 
   const progressPercent =
     activeJob && activeJob.totalCount > 0
@@ -352,11 +421,15 @@ export function ExportModal({
         )
       : 0;
 
+  const completionExpiryLabel = formatArchiveExpiry(
+    activeJob?.expiresAt ?? null,
+  );
+
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
+        if (!nextOpen) handleClose();
       }}
     >
       <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
@@ -627,12 +700,19 @@ export function ExportModal({
         {/* Footer Actions */}
         <DialogFooter className="items-center justify-between border-t-2 border-border bg-background/60 px-5 py-3.5 sm:justify-between">
           <span className="text-xs text-foreground/80">
-            {canSubmit
-              ? `Ready to package ${selectedRowIndices.length} ${selectedRowIndices.length === 1 ? "file" : "files"} into 1 ZIP`
-              : "Provide valid data across all placeholder fields to export"}
+            {isExportInProgress && activeJob
+              ? `Building ZIP archive… (${activeJob.processedCount} / ${activeJob.totalCount} rows)`
+              : canSubmit
+                ? `Ready to package ${selectedRowIndices.length} ${selectedRowIndices.length === 1 ? "file" : "files"} into 1 ZIP`
+                : "Provide valid data across all placeholder fields to export"}
           </span>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="neutral" size="sm" onClick={onClose}>
+            <Button
+              type="button"
+              variant="neutral"
+              size="sm"
+              onClick={handleClose}
+            >
               Cancel
             </Button>
             <Button
@@ -642,12 +722,141 @@ export function ExportModal({
               onClick={() => void handleStartBulkExport()}
               disabled={!canSubmit}
             >
-              {submitting
-                ? "Starting Export…"
-                : `Export ${selectedRowIndices.length || ""} as ZIP`}
+              {submitting ? (
+                <>
+                  <LoaderCircleIcon
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
+                  <span>Starting Export…</span>
+                </>
+              ) : isExportInProgress && activeJob ? (
+                <>
+                  <LoaderCircleIcon
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Building ZIP ({activeJob.processedCount}/
+                    {activeJob.totalCount})…
+                  </span>
+                </>
+              ) : (
+                `Export ${selectedRowIndices.length || ""} as ZIP`
+              )}
             </Button>
           </div>
         </DialogFooter>
+
+        {/* Completion Notification Popup (scoped strictly to the Bulk Export ZIP window) */}
+        {showCompletionPopup && activeJob ? (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-export-complete-title"
+            aria-describedby="bulk-export-complete-description"
+            onClick={dismissCompletionPopup}
+            className="absolute inset-0 z-30 flex items-center justify-center bg-overlay/55 p-4 backdrop-blur-[1.5px] animate-in fade-in-0 duration-150 sm:p-6"
+          >
+            <div
+              onClick={(event) => event.stopPropagation()}
+              className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-base border-2 border-border bg-secondary-background text-foreground shadow-shadow animate-in fade-in-0 zoom-in-95 duration-150"
+            >
+              {/* Popup Header */}
+              <div className="flex items-center justify-between gap-3 border-b-2 border-border bg-chart-4 px-5 py-3.5 text-black">
+                <div className="flex items-center gap-2">
+                  <CircleCheckIcon
+                    className="size-5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <h3
+                    id="bulk-export-complete-title"
+                    className="font-heading text-base leading-tight tracking-tight"
+                  >
+                    ZIP Archive Created
+                  </h3>
+                </div>
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="icon-xs"
+                  onClick={dismissCompletionPopup}
+                  aria-label="Dismiss notification"
+                >
+                  <XIcon />
+                </Button>
+              </div>
+
+              {/* Popup Body */}
+              <div className="space-y-4 overflow-y-auto px-5 py-4">
+                <p
+                  id="bulk-export-complete-description"
+                  className="text-xs leading-relaxed text-foreground/85"
+                >
+                  Your bulk ZIP archive for{" "}
+                  <span className="font-heading text-foreground">
+                    {designTitle}
+                  </span>{" "}
+                  has been created and is ready to download.
+                </p>
+
+                <div className="space-y-2.5 rounded-base border-2 border-border bg-background/60 p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-foreground/75">Status</span>
+                    <Badge variant="success">Completed</Badge>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-foreground/75">Packaged Files</span>
+                    <span className="font-mono font-heading text-foreground">
+                      {activeJob.processedCount} / {activeJob.totalCount}{" "}
+                      {activeJob.totalCount === 1 ? "file" : "files"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-foreground/75">Archive Format</span>
+                    <Badge variant="neutral" className="font-mono uppercase">
+                      {activeJob.format} · ZIP
+                    </Badge>
+                  </div>
+                  {completionExpiryLabel ? (
+                    <div className="flex items-center justify-between gap-2 border-t border-border/30 pt-2">
+                      <span className="text-foreground/75">Available Until</span>
+                      <span className="font-mono text-[11px] text-foreground/85">
+                        {completionExpiryLabel}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Popup Footer */}
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t-2 border-border bg-background/60 px-5 py-3.5">
+                <Button
+                  ref={completionDismissRef}
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  onClick={dismissCompletionPopup}
+                >
+                  Back to Export
+                </Button>
+                {activeJob.downloadUrl ? (
+                  <a
+                    ref={completionDownloadRef}
+                    href={activeJob.downloadUrl}
+                    download
+                    className={cn(
+                      buttonVariants({ variant: "default", size: "sm" }),
+                    )}
+                  >
+                    <DownloadIcon aria-hidden="true" />
+                    <span>Download ZIP</span>
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </DialogContent>
     </Dialog>
   );
