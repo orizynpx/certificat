@@ -689,10 +689,10 @@ export async function resolveFontWithFallback(
     const candidate = candidateChain[i];
     const isPrimary = i === 0;
 
-    // 1. Check built-in web font first when no custom loader overrides it
+    // 1. Prefer user-uploaded custom font bytes when available, then fall back to built-in web fonts
     const builtIn = getBuiltInWebFont(candidate);
 
-    if (options.loadCustomFontBytes && !builtIn) {
+    if (options.loadCustomFontBytes) {
       let loadedBytes: CustomFontByteResult | null = null;
       try {
         loadedBytes = await options.loadCustomFontBytes(candidate);
@@ -700,56 +700,65 @@ export async function resolveFontWithFallback(
         if (isPrimary && !firstFailureReason) {
           firstFailureReason = "load_failed";
         }
-        continue;
+        if (!builtIn) continue;
       }
 
-      if (!loadedBytes) {
+      if (loadedBytes) {
+        let resource: LoadedFontResource | null = null;
+        try {
+          resource = loadFontFromBytes(
+            loadedBytes.family ?? candidate,
+            loadedBytes.bytes,
+            loadedBytes.format,
+            loadedBytes.cacheKey,
+          );
+        } catch (err) {
+          if (isPrimary && !firstFailureReason) {
+            firstFailureReason =
+              err instanceof FontLoadError ? err.reason : "corrupt_font";
+          }
+          if (!builtIn) continue;
+        }
+
+        if (resource) {
+          // Check glyph coverage for TrueType fonts (FR-057)
+          let hasMissingGlyphs = false;
+          if (resource.metrics) {
+            const missing = findMissingGlyphs(resource.metrics, options.text);
+            if (missing.length > 0) {
+              hasMissingGlyphs = true;
+              if (isPrimary && !firstFailureReason) {
+                firstFailureReason = "missing_glyphs";
+                firstMissingGlyphs = missing;
+              }
+            }
+          }
+
+          if (!hasMissingGlyphs) {
+            return {
+              requestedFamily,
+              resolvedFamily: resource.family,
+              source: "custom",
+              format: resource.format,
+              usedFallback: !isPrimary,
+              fallbackReason: isPrimary ? null : firstFailureReason,
+              missingGlyphs: firstMissingGlyphs,
+              bytes: resource.bytes,
+              measureTextWidth: createFontMeasurer(resource),
+              cssFontFamily: formatCssFontFamily(
+                resource.family,
+                candidateChain.slice(i + 1),
+              ),
+            };
+          }
+          if (!builtIn) continue;
+        }
+      } else if (!builtIn) {
         if (isPrimary && !firstFailureReason) {
           firstFailureReason = "not_found";
         }
         continue;
       }
-
-      let resource: LoadedFontResource;
-      try {
-        resource = loadFontFromBytes(
-          loadedBytes.family ?? candidate,
-          loadedBytes.bytes,
-          loadedBytes.format,
-          loadedBytes.cacheKey,
-        );
-      } catch (err) {
-        if (isPrimary && !firstFailureReason) {
-          firstFailureReason =
-            err instanceof FontLoadError ? err.reason : "corrupt_font";
-        }
-        continue;
-      }
-
-      // Check glyph coverage for TrueType fonts (FR-057)
-      if (resource.metrics) {
-        const missing = findMissingGlyphs(resource.metrics, options.text);
-        if (missing.length > 0) {
-          if (isPrimary && !firstFailureReason) {
-            firstFailureReason = "missing_glyphs";
-            firstMissingGlyphs = missing;
-          }
-          continue;
-        }
-      }
-
-      return {
-        requestedFamily,
-        resolvedFamily: resource.family,
-        source: "custom",
-        format: resource.format,
-        usedFallback: !isPrimary,
-        fallbackReason: isPrimary ? null : firstFailureReason,
-        missingGlyphs: firstMissingGlyphs,
-        bytes: resource.bytes,
-        measureTextWidth: createFontMeasurer(resource),
-        cssFontFamily: formatCssFontFamily(resource.family, candidateChain.slice(i + 1)),
-      };
     }
 
     if (builtIn) {

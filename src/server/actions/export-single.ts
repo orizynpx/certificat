@@ -11,8 +11,8 @@ import {
   type DesignElementType,
   type ExportFormat,
 } from "@/db/schema";
-import { measureTextWithFontFallback } from "@/lib/rendering/font-loader";
 import { createUserCustomFontLoader } from "@/lib/rendering/server-font-loader";
+import { renderTextOverlayPng } from "@/lib/rendering/svg-text-renderer";
 import {
   assertStorageKeyOwnership,
   requireOwnedDesign,
@@ -44,110 +44,6 @@ export interface ExportSingleResult {
   mimeType: string;
   extension: ExportFormat;
   filename: string;
-}
-
-function escapeXml(input: string): string {
-  return input
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
-
-async function buildTextSvgOverlay(
-  canvasWidth: number,
-  canvasHeight: number,
-  elements: RenderableElement[],
-  sampleData: Record<string, string>,
-  ownerUserId: string,
-): Promise<Buffer> {
-  const parts: string[] = [];
-  const fontFaceRules = new Map<string, string>();
-  const loadCustomFontBytes = createUserCustomFontLoader(ownerUserId);
-
-  for (const el of elements) {
-    if (!el.isVisible || el.type === "image") continue;
-
-    const text =
-      el.type === "placeholder"
-        ? (sampleData[el.fieldKey ?? ""] ?? `{${el.fieldKey ?? "field"}}`)
-        : (el.content ?? "");
-
-    const { layout, font } = await measureTextWithFontFallback(
-      text,
-      el.width,
-      el.height,
-      {
-        fontFamily: el.styles.fontFamily,
-        fontSizePx: el.styles.fontSizePx ?? 48,
-        minFontSizePx: el.styles.minFontSizePx,
-        maxLines: el.styles.maxLines,
-        fontWeight: el.styles.fontWeight,
-        fontStyle: el.styles.fontStyle,
-        lineHeight: el.styles.lineHeight,
-        letterSpacing: el.styles.letterSpacing,
-        textAlign: el.styles.textAlign,
-        verticalAlign: el.styles.verticalAlign,
-        overflowMode: el.styles.overflowMode,
-        overflow_behavior: el.styles.overflow_behavior,
-      },
-      { loadCustomFontBytes },
-    );
-
-    if (
-      font.source === "custom" &&
-      font.bytes &&
-      !fontFaceRules.has(font.resolvedFamily)
-    ) {
-      const mime = font.format === "woff2" ? "font/woff2" : "font/ttf";
-      const fmt = font.format === "woff2" ? "woff2" : "truetype";
-      const base64 = Buffer.from(font.bytes).toString("base64");
-      const safeName = font.resolvedFamily
-        .replaceAll("\\", "\\\\")
-        .replaceAll("'", "\\'");
-      fontFaceRules.set(
-        font.resolvedFamily,
-        `@font-face { font-family: '${safeName}'; src: url('data:${mime};base64,${base64}') format('${fmt}'); }`,
-      );
-    }
-
-    const anchor =
-      el.styles.textAlign === "left"
-        ? "start"
-        : el.styles.textAlign === "right"
-          ? "end"
-          : "middle";
-    const fontFamily = escapeXml(font.cssFontFamily);
-    const color = escapeXml(el.styles.color ?? "#111827");
-    const fontWeight = escapeXml(String(el.styles.fontWeight ?? 600));
-    const fontStyle = escapeXml(el.styles.fontStyle ?? "normal");
-    const opacity = el.styles.opacity ?? 1;
-    const cx = el.posX + el.width / 2;
-    const cy = el.posY + el.height / 2;
-
-    const tspans = layout.measuredLines
-      .map(
-        (line) =>
-          `<text x="${el.posX + line.x}" y="${el.posY + line.y}" text-anchor="${anchor}" dominant-baseline="central" font-family="${fontFamily}" font-size="${layout.finalFontSize}" font-weight="${fontWeight}" font-style="${fontStyle}" fill="${color}" opacity="${opacity}">${escapeXml(line.text)}</text>`,
-      )
-      .join("");
-
-    if (el.rotation !== 0) {
-      parts.push(
-        `<g transform="rotate(${el.rotation} ${cx} ${cy})">${tspans}</g>`,
-      );
-    } else {
-      parts.push(`<g>${tspans}</g>`);
-    }
-  }
-
-  const defs =
-    fontFaceRules.size > 0
-      ? `<defs><style>${Array.from(fontFaceRules.values()).join("\n")}</style></defs>`
-      : "";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}" viewBox="0 0 ${canvasWidth} ${canvasHeight}">${defs}${parts.join("")}</svg>`;
-  return Buffer.from(svg, "utf8");
 }
 
 /**
@@ -203,14 +99,17 @@ export async function renderSingleDesign(
     }
   }
 
-  const textSvg = await buildTextSvgOverlay(
-    design.canvasWidth,
-    design.canvasHeight,
-    sortedElements,
-    sampleData,
-    design.userId,
-  );
-  composites.push({ input: textSvg, left: 0, top: 0 });
+  const textOverlayPng = await renderTextOverlayPng({
+    canvasWidth: design.canvasWidth,
+    canvasHeight: design.canvasHeight,
+    elements: sortedElements,
+    placeholderData: sampleData,
+    fallbackToFieldToken: true,
+    loadCustomFontBytes: createUserCustomFontLoader(design.userId),
+  });
+  if (textOverlayPng) {
+    composites.push({ input: textOverlayPng, left: 0, top: 0 });
+  }
 
   const pipeline = sharp(bgBuffer)
     .resize(design.canvasWidth, design.canvasHeight, { fit: "fill" })
