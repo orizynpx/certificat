@@ -149,18 +149,27 @@ export function EditorToolbar({
           {canvasWidth} × {canvasHeight} px
         </Badge>
 
-        {statusText ? (
-          <Badge variant={saveBadgeVariant(saveStatus)} aria-live="polite">
-            {statusText}
-          </Badge>
-        ) : null}
+        {/* Reserve a fixed-width slot so status text changes never shift the Add Layer button */}
+        <div className="flex w-24 shrink-0 items-center justify-center">
+          {statusText ? (
+            <Badge
+              variant={saveBadgeVariant(saveStatus)}
+              aria-live="polite"
+              className="w-full justify-center"
+            >
+              {statusText}
+            </Badge>
+          ) : null}
+        </div>
 
-        <AddLayerMenu
-          disabled={isConflict}
-          uploadingImage={uploadingImage}
-          onAddText={onAddTextLayer}
-          onAddImage={handleOpenImageChooser}
-        />
+        <div className="shrink-0">
+          <AddLayerMenu
+            disabled={isConflict}
+            uploadingImage={uploadingImage}
+            onAddText={onAddTextLayer}
+            onAddImage={handleOpenImageChooser}
+          />
+        </div>
       </div>
 
       {/* Right: Export Format + Single / Bulk / Export Jobs */}
