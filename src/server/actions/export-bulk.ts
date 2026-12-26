@@ -23,7 +23,12 @@ import {
   type DatasetValidationIssue,
 } from "@/lib/datasets/validator";
 import {
-  buildBulkExportZip,
+  buildArchiveStorageFilename,
+  buildExportDownloadUrls,
+  resolveExportArchiveUrls,
+} from "@/lib/export/archives";
+import {
+  buildBulkExportZipParts,
   computeExportExpiresAt,
   ExportAbortedError,
   type BulkExportRowPayload,
@@ -96,7 +101,10 @@ export interface ExportJobStatusDTO {
   errorMessage: string | null;
   expiresAt: string;
   isExpired: boolean;
+  /** First archive part download URL (backwards-compatible singular field). */
   downloadUrl: string | null;
+  /** All sequential ZIP part download URLs (one for single-part exports). */
+  downloadUrls: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -137,7 +145,11 @@ async function isJobOrDesignDeleted(
 
 /**
  * Executes an asynchronous bulk export job in-memory and writes the resulting
- * ZIP archive into the local Docker Named Volume (`exports/<userId>/<jobId>.zip`).
+ * ZIP archive(s) into the local Docker Named Volume
+ * (`exports/<userId>/<jobId>.zip` and, when split, `<jobId>-part-N.zip`).
+ *
+ * Large exports are automatically split into sequential ZIP parts under 2 GB,
+ * with no artificial row cap (FR-056).
  *
  * Guarantees per FR-033, FR-034, FR-051, FR-052, and FR-060:
  * - Zero recipient rows are ever persisted in PostgreSQL.
@@ -153,8 +165,8 @@ async function runBulkExportWorker(
     ctx.designId,
     ctx.userId,
   );
-  let tempFilePath: string | null = null;
-  let finalFilePath: string | null = null;
+  const tempFilePaths = new Set<string>();
+  const finalFilePaths = new Set<string>();
 
   const checkShouldAbort = async () => {
     if (activeHandle.isAborted()) return true;
@@ -189,10 +201,13 @@ async function runBulkExportWorker(
     ]);
     const backgroundBuffer = await fs.readFile(bgPath);
 
+    await initStorage();
+
     const totalCount = ctx.ephemeralRows.length;
     const progressFlushInterval = totalCount > 25 ? 5 : 1;
+    const archiveUrls: string[] = [];
 
-    const { zipBuffer, processedCount } = await buildBulkExportZip({
+    const { processedCount } = await buildBulkExportZipParts({
       backgroundBuffer,
       canvasWidth: ctx.canvasWidth,
       canvasHeight: ctx.canvasHeight,
@@ -219,36 +234,48 @@ async function runBulkExportWorker(
             );
         }
       },
+      onPartReady: async (part) => {
+        const filename = buildArchiveStorageFilename(
+          ctx.jobId,
+          part.partNumber,
+        );
+        const finalFilePath = resolveStoragePath(
+          "exports",
+          ctx.userId,
+          filename,
+        );
+        await fs.mkdir(path.dirname(finalFilePath), { recursive: true });
+
+        const tempFilePath = `${finalFilePath}.${process.pid}.${Date.now()}.tmp`;
+        tempFilePaths.add(tempFilePath);
+        await fs.writeFile(tempFilePath, part.zipBuffer);
+
+        // Check before publishing each part in case design/dataset was deleted
+        if (await checkShouldAbort()) {
+          throw new ExportAbortedError(
+            activeHandle.getReason() ??
+              "Export aborted because the design or dataset was deleted.",
+          );
+        }
+
+        await fs.rename(tempFilePath, finalFilePath);
+        tempFilePaths.delete(tempFilePath);
+        finalFilePaths.add(finalFilePath);
+        archiveUrls.push(toStorageKey("exports", ctx.userId, filename));
+      },
     });
 
-    // Write ZIP atomically to persistent Docker volume storage
-    await initStorage();
-    const filename = `${ctx.jobId}.zip`;
-    finalFilePath = resolveStoragePath("exports", ctx.userId, filename);
-    await fs.mkdir(path.dirname(finalFilePath), { recursive: true });
-
-    tempFilePath = `${finalFilePath}.${process.pid}.${Date.now()}.tmp`;
-    await fs.writeFile(tempFilePath, zipBuffer);
-
-    // Final check in case design or dataset was deleted while compressing the ZIP
-    if (await checkShouldAbort()) {
-      throw new ExportAbortedError(
-        activeHandle.getReason() ??
-          "Export aborted because the design or dataset was deleted.",
-      );
+    if (archiveUrls.length === 0) {
+      throw new Error("Bulk export produced no ZIP archives.");
     }
-
-    await fs.rename(tempFilePath, finalFilePath);
-    tempFilePath = null;
-
-    const archiveUrl = toStorageKey("exports", ctx.userId, filename);
 
     await db
       .update(exportJobs)
       .set({
         status: "completed",
         processedCount,
-        archiveUrl,
+        archiveUrl: archiveUrls[0],
+        archiveUrls,
         errorMessage: null,
         updatedAt: new Date(),
       })
@@ -257,10 +284,10 @@ async function runBulkExportWorker(
       );
   } catch (error) {
     // Clean up any partial archive files on failure or abort
-    if (tempFilePath) {
+    for (const tempFilePath of tempFilePaths) {
       await fs.unlink(tempFilePath).catch(() => undefined);
     }
-    if (finalFilePath) {
+    for (const finalFilePath of finalFilePaths) {
       await fs.unlink(finalFilePath).catch(() => undefined);
     }
     await removeExportArtifactsForJobs(ctx.userId, [ctx.jobId]).catch(
@@ -279,6 +306,7 @@ async function runBulkExportWorker(
         .set({
           status: "failed",
           archiveUrl: null,
+          archiveUrls: null,
           errorMessage: message,
           updatedAt: new Date(),
         })
@@ -430,6 +458,7 @@ export async function startBulkExportAction(
         totalCount: ephemeralRows.length,
         filenamePattern,
         archiveUrl: null,
+        archiveUrls: null,
         errorMessage: null,
         expiresAt,
         createdAt: now,
@@ -488,8 +517,12 @@ function serializeExportJob(
   job: typeof exportJobs.$inferSelect,
 ): ExportJobStatusDTO {
   const isExpired = job.expiresAt.getTime() <= Date.now();
+  const archiveUrls = resolveExportArchiveUrls(job);
   const canDownload =
-    job.status === "completed" && Boolean(job.archiveUrl) && !isExpired;
+    job.status === "completed" && archiveUrls.length > 0 && !isExpired;
+  const downloadUrls = canDownload
+    ? buildExportDownloadUrls(job.id, archiveUrls)
+    : [];
 
   return {
     id: job.id,
@@ -502,7 +535,8 @@ function serializeExportJob(
     errorMessage: job.errorMessage,
     expiresAt: job.expiresAt.toISOString(),
     isExpired,
-    downloadUrl: canDownload ? `/api/exports/${job.id}/download` : null,
+    downloadUrl: downloadUrls[0] ?? null,
+    downloadUrls,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
   };
@@ -587,6 +621,7 @@ export async function abortExportJobAction(
       .set({
         status: "failed",
         archiveUrl: null,
+        archiveUrls: null,
         errorMessage: cleanedReason,
         updatedAt: new Date(),
       })
@@ -594,10 +629,10 @@ export async function abortExportJobAction(
         and(eq(exportJobs.id, job.id), eq(exportJobs.userId, session.user.id)),
       );
 
-    if (job.archiveUrl) {
+    for (const archiveUrl of resolveExportArchiveUrls(job)) {
       try {
         const absPath = assertStorageKeyOwnership(
-          job.archiveUrl,
+          archiveUrl,
           session.user.id,
           ["exports"],
         );

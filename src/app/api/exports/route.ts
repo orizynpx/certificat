@@ -2,6 +2,10 @@ import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db/client";
 import { exportJobs } from "@/db/schema";
+import {
+  buildExportDownloadUrls,
+  resolveExportArchiveUrls,
+} from "@/lib/export/archives";
 import { AuthError, requireAuth } from "@/server/auth-guard";
 
 const UUID_REGEX =
@@ -42,8 +46,12 @@ export async function GET(request: Request) {
     const nowMs = Date.now();
     const jobs = rows.map((job) => {
       const isExpired = job.expiresAt.getTime() <= nowMs;
+      const archiveUrls = resolveExportArchiveUrls(job);
       const canDownload =
-        job.status === "completed" && Boolean(job.archiveUrl) && !isExpired;
+        job.status === "completed" && archiveUrls.length > 0 && !isExpired;
+      const downloadUrls = canDownload
+        ? buildExportDownloadUrls(job.id, archiveUrls)
+        : [];
 
       return {
         id: job.id,
@@ -54,7 +62,8 @@ export async function GET(request: Request) {
         total_count: job.totalCount,
         filename_pattern: job.filenamePattern,
         error_message: job.errorMessage,
-        download_url: canDownload ? `/api/exports/${job.id}/download` : null,
+        download_url: downloadUrls[0] ?? null,
+        download_urls: downloadUrls,
         expires_at: job.expiresAt.toISOString(),
         is_expired: isExpired,
         created_at: job.createdAt.toISOString(),

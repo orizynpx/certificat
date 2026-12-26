@@ -147,17 +147,31 @@ describe("Mid-export deletion abort & artifact cleanup (FR-060, T032)", () => {
           userId,
           `${jobA}.zip.1234.999.tmp`,
         );
+        const jobAPart2Zip = resolveStoragePath(
+          "exports",
+          userId,
+          `${jobA}-part-2.zip`,
+        );
+        const jobAPart2Tmp = resolveStoragePath(
+          "exports",
+          userId,
+          `${jobA}-part-2.zip.1234.999.tmp`,
+        );
         const jobBZip = resolveStoragePath("exports", userId, `${jobB}.zip`);
 
         await fs.mkdir(path.dirname(jobAZip), { recursive: true });
         await fs.writeFile(jobAZip, Buffer.from("zip-a"));
         await fs.writeFile(jobATmp, Buffer.from("tmp-a"));
+        await fs.writeFile(jobAPart2Zip, Buffer.from("zip-a-part-2"));
+        await fs.writeFile(jobAPart2Tmp, Buffer.from("tmp-a-part-2"));
         await fs.writeFile(jobBZip, Buffer.from("zip-b"));
 
         const removed = await removeExportArtifactsForJobs(userId, [jobA]);
-        assert.equal(removed.length, 2);
+        assert.equal(removed.length, 4);
         assert.equal(await fileExists(jobAZip), false);
         assert.equal(await fileExists(jobATmp), false);
+        assert.equal(await fileExists(jobAPart2Zip), false);
+        assert.equal(await fileExists(jobAPart2Tmp), false);
         assert.equal(await fileExists(jobBZip), true);
       } finally {
         handleA.unregister();

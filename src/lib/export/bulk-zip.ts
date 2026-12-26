@@ -15,6 +15,20 @@ export const DEFAULT_EXPORT_RETENTION_HOURS = 48;
 export const MIN_EXPORT_RETENTION_HOURS = 24;
 export const MAX_EXPORT_RETENTION_HOURS = 72;
 
+/**
+ * Hard ceiling for a single ZIP part (2 GiB). Large bulk exports are split into
+ * sequential ZIP parts below this limit so no single archive exceeds 2 GB.
+ */
+export const MAX_EXPORT_ZIP_PART_BYTES = 2 * 1024 * 1024 * 1024;
+
+/**
+ * Default per-part target, leaving headroom for ZIP central-directory entries
+ * and DEFLATE overhead so generated parts stay safely below the hard ceiling.
+ */
+export const DEFAULT_MAX_EXPORT_ZIP_PART_BYTES = 1_900_000_000;
+
+const ZIP_ENTRY_OVERHEAD_BYTES = 1024;
+
 export interface BulkRenderableElement {
   id?: string;
   type: DesignElementType;
@@ -51,10 +65,42 @@ export interface BuildBulkZipInput {
   loadCustomFontBytes?: CustomFontByteLoader;
   onRowProcessed?: (processedCount: number) => void | Promise<void>;
   shouldAbort?: () => boolean | Promise<boolean>;
+  /**
+   * Target estimated byte size per ZIP part. Defaults to just under 2 GB so
+   * large exports are automatically split into multiple archives.
+   */
+  maxZipPartBytes?: number;
+  /**
+   * Called as each ZIP part is finalized so callers can persist it and release
+   * the buffer before the next part is rendered.
+   */
+  onPartReady?: (part: BuildBulkZipPart) => void | Promise<void>;
 }
+
+export interface BuildBulkZipPart {
+  /** 1-based sequential part number. */
+  partNumber: number;
+  zipBuffer: Buffer;
+  filenames: string[];
+  /** Number of rows packaged in this part. */
+  rowCount: number;
+  /** 0-based inclusive start row index within the original row list. */
+  startRowIndex: number;
+  /** 0-based exclusive end row index within the original row list. */
+  endRowIndex: number;
+  byteLength: number;
+}
+
+export type BuildBulkZipPartSummary = Omit<BuildBulkZipPart, "zipBuffer">;
 
 export interface BuildBulkZipResult {
   zipBuffer: Buffer;
+  filenames: string[];
+  processedCount: number;
+}
+
+export interface BuildBulkZipPartsResult {
+  parts: BuildBulkZipPartSummary[];
   filenames: string[];
   processedCount: number;
 }
@@ -247,14 +293,21 @@ async function prepareStaticImageComposites(
 
 /**
  * Renders every selected row into an individual PNG, JPEG, or single-page 96 DPI PDF
- * and packages them into a single ZIP archive using `jszip` (Principle VII, FR-046–FR-050, FR-058).
- * Never creates a merged multi-page PDF and imposes no artificial batch-size cap (FR-056).
+ * and packages them into ZIP archives using `jszip` (Principle VII, FR-046–FR-050, FR-058).
+ * Never creates a merged multi-page PDF and imposes no artificial row cap (FR-056):
+ * when a ZIP part would approach the 2 GB size limit, output continues in a new part.
  */
-export async function buildBulkExportZip(
+export async function buildBulkExportZipParts(
   input: BuildBulkZipInput,
-): Promise<BuildBulkZipResult> {
+): Promise<BuildBulkZipPartsResult> {
   const safeCanvasWidth = Math.max(1, Math.round(input.canvasWidth));
   const safeCanvasHeight = Math.max(1, Math.round(input.canvasHeight));
+  const maxPartBytes = Math.max(
+    1,
+    Math.floor(
+      input.maxZipPartBytes ?? DEFAULT_MAX_EXPORT_ZIP_PART_BYTES,
+    ),
+  );
 
   const sortedElements = [...input.elements].sort(
     (a, b) => a.zIndex - b.zIndex,
@@ -274,10 +327,64 @@ export async function buildBulkExportZip(
     .png()
     .toBuffer();
 
-  const zip = new JSZip();
   const usedFilenamesLower = new Set<string>();
-  const filenames: string[] = [];
+  const partSummaries: BuildBulkZipPartSummary[] = [];
+  const allFilenames: string[] = [];
   let processedCount = 0;
+
+  let zip = new JSZip();
+  let currentEstimatedBytes = 0;
+  let currentRowCount = 0;
+  let currentPartStartRowIndex = 0;
+  let currentPartFilenames: string[] = [];
+
+  const flushPart = async (endRowIndex: number): Promise<void> => {
+    // Never emit a trailing empty part after a size-triggered flush.
+    if (currentRowCount === 0 && partSummaries.length > 0) return;
+
+    if (input.shouldAbort && (await input.shouldAbort())) {
+      throw new ExportAbortedError(
+        "Export aborted because the design was deleted.",
+      );
+    }
+
+    const zipBuffer = await zip.generateAsync({
+      type: "nodebuffer",
+      compression: "DEFLATE",
+      compressionOptions: { level: 6 },
+    });
+    const partNumber = partSummaries.length + 1;
+    const partFilenames = [...currentPartFilenames];
+    const part: BuildBulkZipPart = {
+      partNumber,
+      zipBuffer,
+      filenames: partFilenames,
+      rowCount: currentRowCount,
+      startRowIndex: currentPartStartRowIndex,
+      endRowIndex,
+      byteLength: zipBuffer.byteLength,
+    };
+
+    partSummaries.push({
+      partNumber,
+      filenames: partFilenames,
+      rowCount: currentRowCount,
+      startRowIndex: currentPartStartRowIndex,
+      endRowIndex,
+      byteLength: zipBuffer.byteLength,
+    });
+    allFilenames.push(...partFilenames);
+
+    if (input.onPartReady) {
+      await input.onPartReady(part);
+    }
+
+    zip = new JSZip();
+    currentEstimatedBytes = 0;
+    currentRowCount = 0;
+    currentPartStartRowIndex = endRowIndex;
+    currentPartFilenames = [];
+  };
 
   for (let i = 0; i < input.rows.length; i += 1) {
     if (input.shouldAbort && (await input.shouldAbort())) {
@@ -337,8 +444,20 @@ export async function buildBulkExportZip(
       usedFilenamesLower,
     );
 
+    const entryEstimatedBytes =
+      fileBuffer.byteLength + ZIP_ENTRY_OVERHEAD_BYTES;
+
+    if (
+      currentRowCount > 0 &&
+      currentEstimatedBytes + entryEstimatedBytes > maxPartBytes
+    ) {
+      await flushPart(i);
+    }
+
     zip.file(entryFilename, fileBuffer, { binary: true });
-    filenames.push(entryFilename);
+    currentPartFilenames.push(entryFilename);
+    currentEstimatedBytes += entryEstimatedBytes;
+    currentRowCount += 1;
 
     processedCount += 1;
     if (input.onRowProcessed) {
@@ -346,21 +465,41 @@ export async function buildBulkExportZip(
     }
   }
 
-  if (input.shouldAbort && (await input.shouldAbort())) {
-    throw new ExportAbortedError(
-      "Export aborted because the design was deleted.",
+  await flushPart(input.rows.length);
+
+  return {
+    parts: partSummaries,
+    filenames: allFilenames,
+    processedCount,
+  };
+}
+
+/**
+ * Convenience wrapper returning a single ZIP archive for backwards compatibility.
+ * Throws if the export exceeds the single-archive size limit; use
+ * `buildBulkExportZipParts` for size-aware multi-part archives.
+ */
+export async function buildBulkExportZip(
+  input: BuildBulkZipInput,
+): Promise<BuildBulkZipResult> {
+  const zipBuffers: Buffer[] = [];
+  const result = await buildBulkExportZipParts({
+    ...input,
+    onPartReady: async (part) => {
+      zipBuffers.push(part.zipBuffer);
+      await input.onPartReady?.(part);
+    },
+  });
+
+  if (zipBuffers.length !== 1) {
+    throw new Error(
+      `Bulk export produced ${zipBuffers.length} ZIP parts; use buildBulkExportZipParts to retrieve multi-part archives.`,
     );
   }
 
-  const zipBuffer = await zip.generateAsync({
-    type: "nodebuffer",
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 },
-  });
-
   return {
-    zipBuffer,
-    filenames,
-    processedCount,
+    zipBuffer: zipBuffers[0],
+    filenames: result.filenames,
+    processedCount: result.processedCount,
   };
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "export_jobs" ADD COLUMN "archive_urls" jsonb;

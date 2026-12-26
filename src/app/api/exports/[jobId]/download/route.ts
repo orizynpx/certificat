@@ -1,6 +1,10 @@
 import fs from "node:fs/promises";
 import { NextResponse } from "next/server";
 import {
+  buildArchiveDownloadFilename,
+  resolveExportArchiveUrls,
+} from "@/lib/export/archives";
+import {
   assertStorageKeyOwnership,
   AuthError,
   requireOwnedExportJob,
@@ -10,11 +14,13 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
- * Downloads the generated ZIP archive for a completed, non-expired user-owned export job.
+ * Downloads a generated ZIP archive part for a completed, non-expired
+ * user-owned export job. Single-part jobs use the original URL; multi-part
+ * exports use `?part=N` (1-based).
  * Contract: `GET /api/exports/{jobId}/download` -> 200 `application/zip` or 410 Gone if expired.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: RouteContext<"/api/exports/[jobId]/download">,
 ) {
   try {
@@ -24,6 +30,24 @@ export async function GET(
         { error: "Export job not found." },
         { status: 404 },
       );
+    }
+
+    const partParam = new URL(request.url).searchParams.get("part");
+    let partNumber = 1;
+    if (partParam !== null) {
+      if (!/^\d+$/.test(partParam)) {
+        return NextResponse.json(
+          { error: "Export archive part must be a positive integer." },
+          { status: 400 },
+        );
+      }
+      partNumber = Number.parseInt(partParam, 10);
+      if (partNumber < 1) {
+        return NextResponse.json(
+          { error: "Export archive part must be a positive integer." },
+          { status: 400 },
+        );
+      }
     }
 
     const job = await requireOwnedExportJob(jobId);
@@ -38,7 +62,8 @@ export async function GET(
       );
     }
 
-    if (job.status !== "completed" || !job.archiveUrl) {
+    const archiveUrls = resolveExportArchiveUrls(job);
+    if (job.status !== "completed" || archiveUrls.length === 0) {
       return NextResponse.json(
         {
           error:
@@ -50,10 +75,18 @@ export async function GET(
       );
     }
 
+    if (partNumber > archiveUrls.length) {
+      return NextResponse.json(
+        { error: "Export archive part not found." },
+        { status: 404 },
+      );
+    }
+
+    const archiveUrl = archiveUrls[partNumber - 1];
     let archiveBytes: Buffer;
     try {
       const archivePath = assertStorageKeyOwnership(
-        job.archiveUrl,
+        archiveUrl,
         job.userId,
         ["exports"],
       );
@@ -69,11 +102,17 @@ export async function GET(
       throw err;
     }
 
+    const downloadFilename = buildArchiveDownloadFilename(
+      job.id,
+      partNumber,
+      archiveUrls.length,
+    );
+
     return new NextResponse(new Uint8Array(archiveBytes), {
       status: 200,
       headers: {
         "Content-Type": "application/zip",
-        "Content-Disposition": `attachment; filename="certificat-export-${job.id}.zip"`,
+        "Content-Disposition": `attachment; filename="${downloadFilename}"`,
         "Content-Length": String(archiveBytes.byteLength),
         "Cache-Control": "no-store",
       },

@@ -3,6 +3,7 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { exportJobs } from "@/db/schema";
+import { resolveExportArchiveUrls } from "@/lib/export/archives";
 import { getCategoryDir, resolveStorageKey } from "@/lib/storage";
 
 /**
@@ -78,7 +79,11 @@ export async function cleanupPartialTempFilesOnDisk(
 
     const matchesTarget =
       !jobIds ||
-      Array.from(jobIds).some((jobId) => base.startsWith(`${jobId}.zip.`));
+      Array.from(jobIds).some(
+        (jobId) =>
+          base.startsWith(`${jobId}.zip.`) ||
+          base.startsWith(`${jobId}-part-`),
+      );
     if (!matchesTarget) continue;
 
     try {
@@ -115,6 +120,7 @@ export async function recoverStuckExportJobs(
     .set({
       status: "failed",
       archiveUrl: null,
+      archiveUrls: null,
       errorMessage,
       updatedAt: now,
     })
@@ -122,24 +128,26 @@ export async function recoverStuckExportJobs(
     .returning({
       id: exportJobs.id,
       archiveUrl: exportJobs.archiveUrl,
+      archiveUrls: exportJobs.archiveUrls,
     });
 
   const recoveredJobIds = stuckJobs.map((job) => job.id);
   const removedFiles: string[] = [];
 
   for (const job of stuckJobs) {
-    if (!job.archiveUrl) continue;
-    try {
-      const absPath = resolveStorageKey(job.archiveUrl);
-      await fs.unlink(absPath);
-      removedFiles.push(absPath);
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException)?.code;
-      if (code !== "ENOENT") {
-        console.warn(
-          `[recovery] Failed to unlink partial archive "${job.archiveUrl}":`,
-          err,
-        );
+    for (const archiveUrl of resolveExportArchiveUrls(job)) {
+      try {
+        const absPath = resolveStorageKey(archiveUrl);
+        await fs.unlink(absPath);
+        removedFiles.push(absPath);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code !== "ENOENT") {
+          console.warn(
+            `[recovery] Failed to unlink partial archive "${archiveUrl}":`,
+            err,
+          );
+        }
       }
     }
   }

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import type { DelimiterOption } from "@/lib/datasets/parser";
+import { formatDisplayRowCount } from "@/lib/datasets/row-count-display";
 
 const DELIMITER_OPTIONS: Array<{ value: DelimiterOption; label: string }> = [
   { value: "auto", label: "Auto-detect" },
@@ -258,7 +259,7 @@ export function DatasetPanel() {
       {state.orderedFieldKeys.length === 0 && state.fallbackGrid ? (
         <div className="flex flex-wrap items-center gap-2 rounded-base border-2 border-border bg-chart-4/20 px-3 py-2 text-xs text-foreground">
           <Badge variant="success">
-            {state.fallbackGrid.rows.length}{" "}
+            {formatDisplayRowCount(state.fallbackGrid.rows.length)}{" "}
             {state.fallbackGrid.rows.length === 1 ? "row" : "rows"} loaded
           </Badge>
           <span>
