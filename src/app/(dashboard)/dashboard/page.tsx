@@ -89,12 +89,14 @@ async function DashboardContent() {
 function DashboardLoadingSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="space-y-2">
-          <div className="h-7 w-40 animate-pulse rounded-base bg-secondary-background" />
-          <div className="h-4 w-64 animate-pulse rounded-base bg-secondary-background" />
+      <div className="rounded-base border-2 border-border bg-secondary-background p-5 shadow-shadow">
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="h-7 w-40 animate-pulse rounded-base bg-background" />
+            <div className="h-4 w-64 animate-pulse rounded-base bg-background" />
+          </div>
+          <div className="h-10 w-32 animate-pulse rounded-base bg-background" />
         </div>
-        <div className="h-9 w-28 animate-pulse rounded-base bg-secondary-background" />
       </div>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {[0, 1, 2].map((index) => (

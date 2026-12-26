@@ -52,7 +52,7 @@ export default function DashboardLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-neo-dots text-foreground">
       <Suspense
         fallback={
           <div className="flex flex-1 items-center justify-center p-8 text-sm font-heading text-foreground/75">

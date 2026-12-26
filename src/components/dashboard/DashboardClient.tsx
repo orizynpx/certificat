@@ -1,5 +1,15 @@
 "use client";
 
+import {
+  ClockIcon,
+  FolderOpenIcon,
+  PencilIcon,
+  PlusIcon,
+  SparklesIcon,
+  Trash2Icon,
+  UploadCloudIcon,
+  XIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -67,6 +77,13 @@ function formatLastOpened(isoDate: string, hydrated: boolean): string {
     timeStyle: "short",
   }).format(date);
 }
+
+const CARD_ACCENT_BARS = [
+  "bg-main",
+  "bg-chart-3",
+  "bg-chart-4",
+  "bg-chart-5",
+] as const;
 
 export function DashboardClient({ initialDesigns }: DashboardClientProps) {
   const router = useRouter();
@@ -263,36 +280,54 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-heading tracking-tight sm:text-3xl">
-            Your Designs
-          </h1>
-          <p className="text-sm text-foreground/75">
-            {designs.length === 0
-              ? "Upload a PNG or JPEG template background to create your first personalized design."
-              : `${designs.length} saved ${designs.length === 1 ? "design" : "designs"}, sorted by last opened.`}
-          </p>
-        </div>
-
-        <Button
-          type="button"
-          variant={showCreateForm ? "neutral" : "default"}
-          onClick={() => {
-            setShowCreateForm((prev) => !prev);
-            setCreateError(null);
-          }}
+      {/* Framed Neobrutalist Header Banner */}
+      <section className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
+        <div
+          className="flex h-2 w-full border-b-2 border-border"
+          aria-hidden="true"
         >
-          {showCreateForm ? "Close" : "+ New Design"}
-        </Button>
-      </div>
+          <div className="flex-1 bg-main" />
+          <div className="w-24 border-l-2 border-border bg-chart-3" />
+          <div className="w-16 border-l-2 border-border bg-chart-4" />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+          <div className="space-y-1.5">
+            <Badge variant="default" className="uppercase tracking-wider">
+              <SparklesIcon />
+              <span>Workspace</span>
+            </Badge>
+            <h1 className="text-2xl font-heading tracking-tight sm:text-3xl">
+              Your Designs
+            </h1>
+            <p className="text-sm text-foreground/75">
+              {designs.length === 0
+                ? "Upload a PNG or JPEG template background to create your first personalized design."
+                : `${designs.length} saved ${designs.length === 1 ? "design" : "designs"}, sorted by last opened.`}
+            </p>
+          </div>
+
+          <Button
+            type="button"
+            variant={showCreateForm ? "neutral" : "default"}
+            onClick={() => {
+              setShowCreateForm((prev) => !prev);
+              setCreateError(null);
+            }}
+          >
+            {showCreateForm ? <XIcon /> : <PlusIcon />}
+            <span>{showCreateForm ? "Close" : "New Design"}</span>
+          </Button>
+        </div>
+      </section>
 
       {/* Create Design Upload Panel */}
       {showCreateForm ? (
         <Card>
           <CardHeader>
-            <CardTitle>Create New Design</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <UploadCloudIcon className="size-5" aria-hidden="true" />
+              <span>Create New Design</span>
+            </CardTitle>
             <CardDescription>
               Upload a PNG or JPEG template background. Its intrinsic pixel
               dimensions become your design&apos;s canvas size.
@@ -351,7 +386,8 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                   Cancel
                 </Button>
                 <Button type="submit" size="sm" disabled={creating}>
-                  {creating ? "Creating..." : "Create Design"}
+                  <PlusIcon />
+                  <span>{creating ? "Creating..." : "Create Design"}</span>
                 </Button>
               </div>
             </form>
@@ -397,7 +433,7 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
       {designs.length === 0 ? (
         <Card className="border-dashed text-center">
           <CardContent className="flex flex-col items-center justify-center gap-3 py-10">
-            <Badge variant="default">Empty workspace</Badge>
+            <Badge variant="warning">Empty workspace</Badge>
             <h2 className="text-lg font-heading">No designs yet</h2>
             <p className="max-w-md text-sm text-foreground/75">
               Start by uploading a PNG or JPEG certificate template. Your
@@ -408,30 +444,46 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
               onClick={() => setShowCreateForm(true)}
               className="mt-2"
             >
-              + Upload Template Background
+              <UploadCloudIcon />
+              <span>Upload Template Background</span>
             </Button>
           </CardContent>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {designs.map((design) => {
+          {designs.map((design, idx) => {
             const isRenaming = renamingId === design.id;
             const isConfirmingDelete = confirmDeleteId === design.id;
             const isDeleting = deletingId === design.id;
+            const accentBarClass =
+              CARD_ACCENT_BARS[idx % CARD_ACCENT_BARS.length];
 
             return (
-              <Card key={design.id} size="sm" className="pt-0">
-                {/* Preview Thumbnail */}
+              <Card
+                key={design.id}
+                size="sm"
+                className="pt-0 transition-transform duration-150 hover:-translate-y-0.5"
+              >
+                {/* Top Neobrutalist Accent Strip */}
+                <div
+                  className={cn(
+                    "h-2 w-full border-b-2 border-border",
+                    accentBarClass,
+                  )}
+                  aria-hidden="true"
+                />
+
+                {/* Preview Thumbnail on Canvas Mat */}
                 <Link
                   href={`/designs/${design.id}`}
-                  className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden border-b-2 border-border bg-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  className="bg-canvas-mat relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden border-b-2 border-border p-2.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   {design.thumbnailDataUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={design.thumbnailDataUrl}
                       alt={`${design.title} preview thumbnail`}
-                      className="h-full w-full object-contain"
+                      className="max-h-full max-w-full rounded-[2px] border border-border/35 object-contain shadow-xs"
                     />
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-1 px-4 text-center text-foreground/70">
@@ -445,7 +497,7 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                   )}
                   <Badge
                     variant="neutral"
-                    className="absolute right-2 bottom-2 font-mono text-[11px]"
+                    className="absolute right-2 bottom-2 bg-secondary-background/95 font-mono text-[11px]"
                   >
                     {design.canvasWidth} × {design.canvasHeight}
                   </Badge>
@@ -469,7 +521,7 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                         onChange={(e) => setRenameDraft(e.target.value)}
                         autoFocus
                         disabled={renamePending}
-                        className="h-8 min-w-0 flex-1 text-sm"
+                        className="h-8 min-w-0 flex-1 text-sm shadow-none"
                       />
                       <Button
                         type="submit"
@@ -502,11 +554,14 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                     </h2>
                   )}
 
-                  <p className="text-xs text-foreground/70">
-                    Last opened{" "}
-                    <time dateTime={design.lastOpenedAt}>
-                      {formatLastOpened(design.lastOpenedAt, isHydrated)}
-                    </time>
+                  <p className="flex items-center gap-1.5 text-xs text-foreground/70">
+                    <ClockIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      Last opened{" "}
+                      <time dateTime={design.lastOpenedAt}>
+                        {formatLastOpened(design.lastOpenedAt, isHydrated)}
+                      </time>
+                    </span>
                   </p>
                 </CardContent>
 
@@ -547,7 +602,8 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                           buttonVariants({ variant: "default", size: "xs" }),
                         )}
                       >
-                        Open
+                        <FolderOpenIcon />
+                        <span>Open</span>
                       </Link>
                       <div className="flex items-center gap-2">
                         <Button
@@ -557,7 +613,8 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                           data-rename-trigger={design.id}
                           onClick={() => startRename(design)}
                         >
-                          Rename
+                          <PencilIcon />
+                          <span>Rename</span>
                         </Button>
                         <Button
                           type="button"
@@ -569,7 +626,8 @@ export function DashboardClient({ initialDesigns }: DashboardClientProps) {
                             setConfirmDeleteId(design.id);
                           }}
                         >
-                          Delete
+                          <Trash2Icon />
+                          <span>Delete</span>
                         </Button>
                       </div>
                     </div>
