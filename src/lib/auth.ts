@@ -10,7 +10,8 @@ import { sendTransactionalEmail } from "@/lib/mailer";
  *
  * Adheres to Constitution Principle I & VIII:
  * - Self-hosted email/password authentication only (no OAuth/social logins).
- * - Email verification and password reset delivered via transactional SMTP mailer.
+ * - Standard login without email verification; password reset delivered via
+ *   transactional SMTP mailer.
  */
 export const auth = betterAuth({
   baseURL:
@@ -29,25 +30,13 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: true,
+    requireEmailVerification: false,
     async sendResetPassword({ user, url }) {
       await sendTransactionalEmail({
         to: user.email,
         subject: "Reset your CertifiCat password",
         text: `Click the following link to reset your CertifiCat password:\n\n${url}\n\nIf you did not request a password reset, you can safely ignore this email.`,
         html: `<p>Click the link below to reset your CertifiCat password:</p><p><a href="${url}">Reset Password</a></p><p>If you did not request a password reset, you can safely ignore this email.</p>`,
-      });
-    },
-  },
-  emailVerification: {
-    sendOnSignUp: true,
-    autoSignInAfterVerification: true,
-    async sendVerificationEmail({ user, url }) {
-      await sendTransactionalEmail({
-        to: user.email,
-        subject: "Verify your CertifiCat email address",
-        text: `Welcome to CertifiCat! Please verify your email address by opening this link:\n\n${url}`,
-        html: `<p>Welcome to CertifiCat!</p><p>Please verify your email address by clicking the link below:</p><p><a href="${url}">Verify Email</a></p>`,
       });
     },
   },

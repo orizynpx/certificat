@@ -5,7 +5,7 @@ Self-hosted, Canva-style web application for designing personalized certificates
 ## Architecture & Tech Stack
 
 - **Framework**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4
-- **Authentication**: Better Auth (self-hosted email/password with email verification & password reset via Nodemailer; no social login or paywalls)
+- **Authentication**: Better Auth (self-hosted standard email/password login with password reset via Nodemailer; no social login or paywalls)
 - **Database**: PostgreSQL + Drizzle ORM (`users`, `designs`, `design_elements`, `custom_fonts`, `image_assets`, `export_jobs` — zero database storage of recipient datasets)
 - **Storage**: Local persistent storage (`STORAGE_ROOT`, Docker Named Volume `certificat_storage`) for `backgrounds`, `thumbnails`, `fonts`, `assets`, and temporary `exports`
 - **Rendering & Packaging**: Shared deterministic text-measurement & overflow engine (`src/lib/rendering/overflow.ts`, `font-loader.ts`), `sharp`, `pdf-lib`, and `jszip`
@@ -52,7 +52,7 @@ To expose CertifiCat on a custom domain or subdomain (for example, `https://cert
 
 1. **Update `.env` with your public URL**
 
-   Better Auth and the client SDK use `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` for origin checks, cookies, and email verification/reset links:
+   Better Auth and the client SDK use `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` for origin checks, cookies, and password reset links:
 
    ```env
    BETTER_AUTH_URL=https://certificat.tasktracker-uas-web.me

@@ -35,7 +35,7 @@ function getTransporter(): Transporter | null {
 }
 
 /**
- * Sends a transactional email (verification or password reset) via SMTP.
+ * Sends a transactional email (password reset) via SMTP.
  * When SMTP_HOST is not configured in local development, logs the payload
  * so auth flows remain testable without an external mail server.
  */

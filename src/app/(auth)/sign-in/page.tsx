@@ -6,22 +6,18 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { sendVerificationEmail, signIn } from "@/lib/auth-client";
+import { signIn } from "@/lib/auth-client";
 
 export default function SignInPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [unverified, setUnverified] = useState(false);
-  const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setUnverified(false);
-    setResendMessage(null);
     setPending(true);
 
     try {
@@ -32,14 +28,7 @@ export default function SignInPage() {
       });
 
       if (result.error) {
-        const message = result.error.message ?? "Invalid email or password.";
-        setError(message);
-        if (
-          result.error.status === 403 ||
-          message.toLowerCase().includes("verif")
-        ) {
-          setUnverified(true);
-        }
+        setError(result.error.message ?? "Invalid email or password.");
         return;
       }
 
@@ -49,19 +38,6 @@ export default function SignInPage() {
       setError("An unexpected error occurred while signing in.");
     } finally {
       setPending(false);
-    }
-  }
-
-  async function handleResendVerification() {
-    setResendMessage(null);
-    const result = await sendVerificationEmail({
-      email: email.trim(),
-      callbackURL: "/dashboard",
-    });
-    if (result.error) {
-      setError(result.error.message ?? "Could not resend verification email.");
-    } else {
-      setResendMessage("Verification email sent. Please check your inbox.");
     }
   }
 
@@ -113,30 +89,11 @@ export default function SignInPage() {
         </div>
 
         {error ? (
-          <div
-            role="alert"
-            className="space-y-2 rounded-base border-2 border-border bg-destructive/15 px-3 py-2.5 text-sm text-foreground shadow-shadow"
-          >
-            <p className="font-heading text-destructive">{error}</p>
-            {unverified ? (
-              <Button
-                type="button"
-                variant="neutral"
-                size="xs"
-                onClick={handleResendVerification}
-              >
-                Resend verification email
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {resendMessage ? (
           <p
-            role="status"
-            className="rounded-base border-2 border-border bg-chart-4/30 px-3 py-2 text-sm font-heading text-foreground shadow-shadow"
+            role="alert"
+            className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2.5 text-sm font-heading text-destructive shadow-shadow"
           >
-            {resendMessage}
+            {error}
           </p>
         ) : null}
 

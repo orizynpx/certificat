@@ -1,20 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { sendVerificationEmail, signUp } from "@/lib/auth-client";
+import { signUp } from "@/lib/auth-client";
 
 export default function SignUpPage() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [verificationSent, setVerificationSent] = useState(false);
-  const [resendMessage, setResendMessage] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,73 +34,13 @@ export default function SignUpPage() {
         return;
       }
 
-      setVerificationSent(true);
+      router.push("/dashboard");
+      router.refresh();
     } catch {
       setError("An unexpected error occurred while creating your account.");
     } finally {
       setPending(false);
     }
-  }
-
-  async function handleResendVerification() {
-    setResendMessage(null);
-    setError(null);
-    const result = await sendVerificationEmail({
-      email: email.trim(),
-      callbackURL: "/dashboard",
-    });
-    if (result.error) {
-      setError(result.error.message ?? "Could not resend verification email.");
-    } else {
-      setResendMessage("Verification email resent. Please check your inbox.");
-    }
-  }
-
-  if (verificationSent) {
-    return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-heading tracking-tight">
-          Verify your email
-        </h1>
-        <p className="text-sm text-foreground/80">
-          We sent a verification link to{" "}
-          <span className="font-heading text-foreground">{email}</span>. Open
-          the link in your email to activate your CertifiCat workspace.
-        </p>
-        {resendMessage ? (
-          <p
-            role="status"
-            className="rounded-base border-2 border-border bg-chart-4/30 px-3 py-2 text-sm font-heading text-foreground shadow-shadow"
-          >
-            {resendMessage}
-          </p>
-        ) : null}
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-base border-2 border-border bg-destructive/15 px-3 py-2 text-sm font-heading text-destructive shadow-shadow"
-          >
-            {error}
-          </p>
-        ) : null}
-        <div className="flex flex-col gap-3 pt-2">
-          <Button
-            type="button"
-            variant="neutral"
-            onClick={handleResendVerification}
-            className="w-full"
-          >
-            Resend verification email
-          </Button>
-          <Link
-            href="/sign-in"
-            className="rounded-base text-center text-sm font-heading text-foreground underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            Back to sign in
-          </Link>
-        </div>
-      </div>
-    );
   }
 
   return (

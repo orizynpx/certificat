@@ -42,13 +42,14 @@ describe("Quickstart Validation Scenarios (T033)", () => {
     assert.equal(schemaKeys.includes("recipients"), false);
     assert.equal(schemaKeys.includes("datasets"), false);
 
-    // Verify Better Auth is configured email-only with verification & password reset
+    // Verify Better Auth is configured for standard email/password login with password reset
     const authSource = await fs.readFile(
       path.resolve(process.cwd(), "src", "lib", "auth.ts"),
       "utf8",
     );
-    assert.ok(authSource.includes("requireEmailVerification: true"));
-    assert.ok(authSource.includes("sendVerificationEmail"));
+    assert.ok(authSource.includes("requireEmailVerification: false"));
+    assert.equal(authSource.includes("sendVerificationEmail"), false);
+    assert.equal(authSource.includes("emailVerification"), false);
     assert.ok(authSource.includes("sendResetPassword"));
     assert.equal(authSource.includes("socialProviders"), false);
   });
