@@ -24,6 +24,7 @@ export interface TrackedExportJob {
   filenamePattern?: string;
   errorMessage: string | null;
   downloadUrl: string | null;
+  downloadUrls: string[];
   expiresAt: string;
   isExpired: boolean;
   createdAt?: string;
@@ -52,6 +53,7 @@ interface RawJobPayload {
   filename_pattern?: string;
   error_message: string | null;
   download_url: string | null;
+  download_urls?: string[] | null;
   expires_at: string;
   is_expired?: boolean;
   created_at?: string;
@@ -63,6 +65,13 @@ function normalizeJob(raw: RawJobPayload): TrackedExportJob {
     raw.is_expired !== undefined
       ? raw.is_expired
       : Number.isFinite(expiresMs) && expiresMs <= Date.now();
+  const downloadUrls = isExpired
+    ? []
+    : raw.download_urls && raw.download_urls.length > 0
+      ? raw.download_urls
+      : raw.download_url
+        ? [raw.download_url]
+        : [];
 
   return {
     id: raw.id,
@@ -73,7 +82,8 @@ function normalizeJob(raw: RawJobPayload): TrackedExportJob {
     totalCount: raw.total_count,
     filenamePattern: raw.filename_pattern,
     errorMessage: raw.error_message,
-    downloadUrl: isExpired ? null : raw.download_url,
+    downloadUrl: downloadUrls[0] ?? null,
+    downloadUrls,
     expiresAt: raw.expires_at,
     isExpired,
     createdAt: raw.created_at,
@@ -308,8 +318,9 @@ export function ExportStatusModal({
               Export Jobs{designTitle ? ` — ${designTitle}` : ""}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Completed ZIP archives remain downloadable until their 24–72 hour
-              retention window expires.
+              Completed ZIP archives (split into under-2 GB parts when needed)
+              remain downloadable until their 24–72 hour retention window
+              expires.
             </DialogDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -434,16 +445,26 @@ export function ExportStatusModal({
 
                       {selectedJob.status === "completed" &&
                       !selectedJob.isExpired &&
-                      selectedJob.downloadUrl ? (
-                        <a
-                          href={selectedJob.downloadUrl}
-                          download
-                          className={cn(
-                            buttonVariants({ variant: "default", size: "xs" }),
-                          )}
-                        >
-                          Download ZIP
-                        </a>
+                      selectedJob.downloadUrls.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {selectedJob.downloadUrls.map((url, index) => (
+                            <a
+                              key={url}
+                              href={url}
+                              download
+                              className={cn(
+                                buttonVariants({
+                                  variant: "default",
+                                  size: "xs",
+                                }),
+                              )}
+                            >
+                              {selectedJob.downloadUrls.length > 1
+                                ? `Download ZIP ${index + 1}/${selectedJob.downloadUrls.length}`
+                                : "Download ZIP"}
+                            </a>
+                          ))}
+                        </div>
                       ) : null}
                     </div>
                   </CardContent>
@@ -494,14 +515,21 @@ export function ExportStatusModal({
 
                           {job.status === "completed" &&
                           !job.isExpired &&
-                          job.downloadUrl ? (
-                            <a
-                              href={job.downloadUrl}
-                              download
-                              className="shrink-0 rounded-base font-heading text-foreground underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                            >
-                              Download
-                            </a>
+                          job.downloadUrls.length > 0 ? (
+                            <div className="flex shrink-0 flex-wrap items-center gap-2">
+                              {job.downloadUrls.map((url, index) => (
+                                <a
+                                  key={url}
+                                  href={url}
+                                  download
+                                  className="rounded-base font-heading text-foreground underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                >
+                                  {job.downloadUrls.length > 1
+                                    ? `Part ${index + 1}`
+                                    : "Download"}
+                                </a>
+                              ))}
+                            </div>
                           ) : null}
                         </li>
                       );

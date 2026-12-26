@@ -121,8 +121,9 @@ export function abortActiveExportJob(
 }
 
 /**
- * Removes any partial `.tmp` or completed `.zip` files belonging to the given
- * `jobIds` inside a user's `exports/<userId>/` storage directory.
+ * Removes any partial `.tmp` or completed `.zip` files (including multi-part
+ * archives such as `<jobId>-part-N.zip`) belonging to the given `jobIds`
+ * inside a user's `exports/<userId>/` storage directory.
  */
 export async function removeExportArtifactsForJobs(
   userId: string,
@@ -153,7 +154,10 @@ export async function removeExportArtifactsForJobs(
   const removed: string[] = [];
   for (const name of entries) {
     const matches = jobIds.some(
-      (jobId) => name === `${jobId}.zip` || name.startsWith(`${jobId}.zip.`),
+      (jobId) =>
+        name === `${jobId}.zip` ||
+        name.startsWith(`${jobId}.zip.`) ||
+        name.startsWith(`${jobId}-part-`),
     );
     if (!matches) continue;
 

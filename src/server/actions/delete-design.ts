@@ -10,6 +10,7 @@ import {
   exportJobs,
   imageAssets,
 } from "@/db/schema";
+import { resolveExportArchiveUrls } from "@/lib/export/archives";
 import {
   assertStorageKeyOwnership,
   AuthError,
@@ -128,6 +129,7 @@ async function executeDeleteDesign(
             id: exportJobs.id,
             status: exportJobs.status,
             archiveUrl: exportJobs.archiveUrl,
+            archiveUrls: exportJobs.archiveUrls,
           })
           .from(exportJobs)
           .where(
@@ -147,6 +149,7 @@ async function executeDeleteDesign(
             .set({
               status: "failed",
               archiveUrl: null,
+              archiveUrls: null,
               errorMessage: DESIGN_DELETED_EXPORT_REASON,
               updatedAt: new Date(),
             })
@@ -159,8 +162,8 @@ async function executeDeleteDesign(
         }
 
         for (const job of linkedJobs) {
-          if (job.archiveUrl) {
-            keys.add(job.archiveUrl);
+          for (const archiveUrl of resolveExportArchiveUrls(job)) {
+            keys.add(archiveUrl);
           }
         }
 

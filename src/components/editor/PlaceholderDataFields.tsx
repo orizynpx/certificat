@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { formatDisplayRowCount } from "@/lib/datasets/row-count-display";
 import { cn } from "@/lib/utils";
 
 export interface PlaceholderDataFieldsProps {
@@ -170,7 +171,7 @@ export function PlaceholderDataFields({
               </Badge>
               {validation.rowCount > 0 ? (
                 <Badge variant={validation.valid ? "success" : "warning"}>
-                  {validation.rowCount}{" "}
+                  {formatDisplayRowCount(validation.rowCount)}{" "}
                   {validation.rowCount === 1 ? "row" : "rows"}
                 </Badge>
               ) : null}
@@ -212,7 +213,8 @@ export function PlaceholderDataFields({
                       {`{${fieldKey}}`}
                     </Label>
                     <span className="font-mono text-[11px] text-foreground/70">
-                      {rowCount} {rowCount === 1 ? "row" : "rows"}
+                      {formatDisplayRowCount(rowCount)}{" "}
+                      {rowCount === 1 ? "row" : "rows"}
                     </span>
                   </div>
 

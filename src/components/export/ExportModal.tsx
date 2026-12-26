@@ -36,6 +36,7 @@ import {
   serializeDatasetToCanonicalCsv,
   validateDatasetState,
 } from "@/lib/datasets/dataset-state";
+import { formatDisplayRowCount } from "@/lib/datasets/row-count-display";
 import type { DatasetValidationIssue } from "@/lib/datasets/validator";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +58,7 @@ interface ActiveExportJob {
   totalCount: number;
   errorMessage: string | null;
   downloadUrl: string | null;
+  downloadUrls: string[];
   expiresAt: string | null;
 }
 
@@ -246,9 +248,16 @@ export function ExportModal({
           total_count: number;
           error_message: string | null;
           download_url: string | null;
+          download_urls?: string[] | null;
           expires_at: string | null;
         };
         if (cancelled) return;
+        const downloadUrls =
+          data.download_urls && data.download_urls.length > 0
+            ? data.download_urls
+            : data.download_url
+              ? [data.download_url]
+              : [];
         setActiveJob((prev) => ({
           id: data.id,
           format: data.format ?? prev?.format ?? "png",
@@ -256,7 +265,8 @@ export function ExportModal({
           processedCount: data.processed_count,
           totalCount: data.total_count,
           errorMessage: data.error_message,
-          downloadUrl: data.download_url,
+          downloadUrl: downloadUrls[0] ?? null,
+          downloadUrls,
           expiresAt: data.expires_at,
         }));
       } catch {
@@ -393,6 +403,7 @@ export function ExportModal({
         totalCount: payload.total_count ?? selectedRowIndices.length,
         errorMessage: null,
         downloadUrl: null,
+        downloadUrls: [],
         expiresAt: payload.expires_at ?? null,
       };
       setActiveJob(startedJob);
@@ -424,6 +435,8 @@ export function ExportModal({
   const completionExpiryLabel = formatArchiveExpiry(
     activeJob?.expiresAt ?? null,
   );
+  const activeJobArchiveCount = activeJob?.downloadUrls.length ?? 0;
+  const hasMultipleArchives = activeJobArchiveCount > 1;
 
   return (
     <Dialog
@@ -441,7 +454,8 @@ export function ExportModal({
           <DialogDescription className="text-xs">
             Recipient data is held ephemerally in client memory, distributed per
             placeholder field, and discarded after the ZIP archive is built
-            (zero database storage).
+            (zero database storage). Large exports are split automatically into
+            multiple ZIP archives under 2 GB.
           </DialogDescription>
         </DialogHeader>
 
@@ -473,8 +487,9 @@ export function ExportModal({
                       selectedRowIndices.length > 0 ? "success" : "warning"
                     }
                   >
-                    {selectedRowIndices.length} of{" "}
-                    {canonicalPreview.rows.length} selected
+                    {formatDisplayRowCount(selectedRowIndices.length)} of{" "}
+                    {formatDisplayRowCount(canonicalPreview.rows.length)}{" "}
+                    selected
                   </Badge>
                 </div>
 
@@ -562,8 +577,8 @@ export function ExportModal({
               {canonicalPreview.rows.length > 100 ? (
                 <p className="text-[11px] text-foreground/75">
                   Showing first 100 rows in preview. All{" "}
-                  {selectedRowIndices.length} selected rows will be included in
-                  the ZIP export.
+                  {formatDisplayRowCount(selectedRowIndices.length)} selected
+                  rows will be included in the ZIP export.
                 </p>
               ) : null}
             </div>
@@ -672,19 +687,31 @@ export function ExportModal({
                 />
               </div>
 
-              {activeJob.status === "completed" && activeJob.downloadUrl ? (
+              {activeJob.status === "completed" &&
+              activeJob.downloadUrls.length > 0 ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="text-xs font-heading text-foreground">
-                    ZIP archive is ready for download.
+                    {activeJob.downloadUrls.length > 1
+                      ? `${activeJob.downloadUrls.length} ZIP archives are ready for download.`
+                      : "ZIP archive is ready for download."}
                   </span>
-                  <a
-                    href={activeJob.downloadUrl}
-                    download
-                    className="inline-flex h-8 items-center gap-1.5 rounded-base border-2 border-border bg-main px-3 font-heading text-xs text-main-foreground shadow-shadow transition-all hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <DownloadIcon className="size-3.5" aria-hidden="true" />
-                    <span>Download ZIP</span>
-                  </a>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeJob.downloadUrls.map((url, index) => (
+                      <a
+                        key={url}
+                        href={url}
+                        download
+                        className="inline-flex h-8 items-center gap-1.5 rounded-base border-2 border-border bg-main px-3 font-heading text-xs text-main-foreground shadow-shadow transition-all hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <DownloadIcon className="size-3.5" aria-hidden="true" />
+                        <span>
+                          {activeJob.downloadUrls.length > 1
+                            ? `Download ZIP ${index + 1}/${activeJob.downloadUrls.length}`
+                            : "Download ZIP"}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
                 </div>
               ) : null}
 
@@ -703,7 +730,7 @@ export function ExportModal({
             {isExportInProgress && activeJob
               ? `Building ZIP archive… (${activeJob.processedCount} / ${activeJob.totalCount} rows)`
               : canSubmit
-                ? `Ready to package ${selectedRowIndices.length} ${selectedRowIndices.length === 1 ? "file" : "files"} into 1 ZIP`
+                ? `Ready to package ${formatDisplayRowCount(selectedRowIndices.length)} ${selectedRowIndices.length === 1 ? "file" : "files"} into ZIP (split automatically if over 2 GB)`
                 : "Provide valid data across all placeholder fields to export"}
           </span>
           <div className="flex items-center gap-2">
@@ -742,7 +769,7 @@ export function ExportModal({
                   </span>
                 </>
               ) : (
-                `Export ${selectedRowIndices.length || ""} as ZIP`
+                `Export ${selectedRowIndices.length > 0 ? formatDisplayRowCount(selectedRowIndices.length) : ""} as ZIP`
               )}
             </Button>
           </div>
@@ -773,7 +800,7 @@ export function ExportModal({
                     id="bulk-export-complete-title"
                     className="font-heading text-base leading-tight tracking-tight"
                   >
-                    ZIP Archive Created
+                    ZIP {hasMultipleArchives ? "Archives" : "Archive"} Created
                   </h3>
                 </div>
                 <Button
@@ -793,11 +820,13 @@ export function ExportModal({
                   id="bulk-export-complete-description"
                   className="text-xs leading-relaxed text-foreground/85"
                 >
-                  Your bulk ZIP archive for{" "}
+                  Your bulk ZIP{" "}
+                  {hasMultipleArchives ? "archives" : "archive"} for{" "}
                   <span className="font-heading text-foreground">
                     {designTitle}
                   </span>{" "}
-                  has been created and is ready to download.
+                  {hasMultipleArchives ? "have" : "has"} been created and{" "}
+                  {hasMultipleArchives ? "are" : "is"} ready to download.
                 </p>
 
                 <div className="space-y-2.5 rounded-base border-2 border-border bg-background/60 p-3.5 text-xs">
@@ -818,6 +847,14 @@ export function ExportModal({
                       {activeJob.format} · ZIP
                     </Badge>
                   </div>
+                  {hasMultipleArchives ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-foreground/75">Archive Parts</span>
+                      <span className="font-mono font-heading text-foreground">
+                        {activeJobArchiveCount} ZIPs
+                      </span>
+                    </div>
+                  ) : null}
                   {completionExpiryLabel ? (
                     <div className="flex items-center justify-between gap-2 border-t border-border/30 pt-2">
                       <span className="text-foreground/75">Available Until</span>
@@ -840,19 +877,24 @@ export function ExportModal({
                 >
                   Back to Export
                 </Button>
-                {activeJob.downloadUrl ? (
+                {activeJob.downloadUrls.map((url, index) => (
                   <a
-                    ref={completionDownloadRef}
-                    href={activeJob.downloadUrl}
+                    key={url}
+                    ref={index === 0 ? completionDownloadRef : undefined}
+                    href={url}
                     download
                     className={cn(
                       buttonVariants({ variant: "default", size: "sm" }),
                     )}
                   >
                     <DownloadIcon aria-hidden="true" />
-                    <span>Download ZIP</span>
+                    <span>
+                      {activeJob.downloadUrls.length > 1
+                        ? `Download ZIP ${index + 1}/${activeJob.downloadUrls.length}`
+                        : "Download ZIP"}
+                    </span>
                   </a>
-                ) : null}
+                ))}
               </div>
             </div>
           </div>

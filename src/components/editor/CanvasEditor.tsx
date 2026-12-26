@@ -44,6 +44,7 @@ import {
   sortLayersForPanel,
   type LayerElement,
 } from "@/lib/editor/layers";
+import { formatDisplayRowCount } from "@/lib/datasets/row-count-display";
 import { autoSaveDesignAction } from "@/server/actions/auto-save";
 
 const AUTO_SAVE_DEBOUNCE_MS = 1500;
@@ -507,7 +508,7 @@ function CanvasEditorWorkspace({
                     variant="success"
                     className="ml-0.5 px-1.5 py-0 text-[10px]"
                   >
-                    {validation.rowCount}
+                    {formatDisplayRowCount(validation.rowCount)}
                   </Badge>
                 ) : null}
               </TabsTrigger>

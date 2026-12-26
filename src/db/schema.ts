@@ -209,6 +209,8 @@ export const imageAssets = pgTable(
 
 /**
  * Asynchronous bulk export runs and their generated ZIP archives.
+ * `archiveUrls` stores every part of a split export; `archiveUrl` mirrors the
+ * first part for backwards compatibility.
  */
 export const exportJobs = pgTable(
   "export_jobs",
@@ -228,6 +230,7 @@ export const exportJobs = pgTable(
       .notNull()
       .default("{recipient_name}"),
     archiveUrl: text("archive_url"),
+    archiveUrls: jsonb("archive_urls").$type<string[]>(),
     errorMessage: text("error_message"),
     expiresAt: timestamp("expires_at").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),

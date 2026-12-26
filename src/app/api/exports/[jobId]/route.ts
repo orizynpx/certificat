@@ -27,6 +27,7 @@ export async function GET(
         total_count: job.totalCount,
         error_message: job.errorMessage,
         download_url: job.downloadUrl,
+        download_urls: job.downloadUrls,
         expires_at: job.expiresAt,
         is_expired: job.isExpired,
       },

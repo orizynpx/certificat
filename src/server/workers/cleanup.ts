@@ -3,6 +3,7 @@ import path from "node:path";
 import { and, eq, gt, isNotNull, lte } from "drizzle-orm";
 import { db } from "@/db/client";
 import { exportJobs } from "@/db/schema";
+import { resolveExportArchiveUrls } from "@/lib/export/archives";
 import {
   getCategoryDir,
   resolveStorageKey,
@@ -13,8 +14,9 @@ import {
  * Scheduled retention cleanup worker for export archives and orphaned files
  * (T030, Principle VII, FR-054, SC-007).
  *
- * - Deletes ZIP archives whose `export_jobs.expires_at` retention window (24–72h)
- *   has passed and clears `archive_url` so expired exports are no longer downloadable.
+ * - Deletes ZIP archives (including all multi-part files) whose
+ *   `export_jobs.expires_at` retention window (24–72h) has passed and clears
+ *   `archive_url`/`archive_urls` so expired exports are no longer downloadable.
  * - Prunes orphaned `.zip` files and stale `.tmp` files inside the `exports/`
  *   storage directory that are not referenced by any active non-expired export job.
  */
@@ -203,8 +205,9 @@ export async function pruneOrphanedExportFilesOnDisk(
 }
 
 /**
- * Deletes local ZIP archives for all export jobs whose `expires_at` timestamp
- * has elapsed and nulls out `export_jobs.archive_url` (FR-054, SC-007).
+ * Deletes local ZIP archives (all parts) for all export jobs whose `expires_at`
+ * timestamp has elapsed and nulls out `export_jobs.archive_url` /
+ * `archive_urls` (FR-054, SC-007).
  */
 export async function cleanupExpiredExportArchives(
   options: CleanupOptions = {},
@@ -217,6 +220,7 @@ export async function cleanupExpiredExportArchives(
     .select({
       id: exportJobs.id,
       archiveUrl: exportJobs.archiveUrl,
+      archiveUrls: exportJobs.archiveUrls,
     })
     .from(exportJobs)
     .where(and(lte(exportJobs.expiresAt, now), isNotNull(exportJobs.archiveUrl)));
@@ -224,27 +228,34 @@ export async function cleanupExpiredExportArchives(
   let expiredJobsCleared = 0;
 
   for (const job of expiredJobs) {
-    if (!job.archiveUrl) continue;
+    const archiveUrls = resolveExportArchiveUrls(job);
+    if (archiveUrls.length === 0) continue;
 
-    try {
-      const absPath = resolveStorageKey(job.archiveUrl);
-      await fs.unlink(absPath);
-      removedArchiveKeys.push(job.archiveUrl);
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException)?.code;
-      if (code !== "ENOENT") {
-        errors.push(
-          `Failed to unlink expired archive "${job.archiveUrl}" for job ${job.id}: ${err instanceof Error ? err.message : String(err)}`,
-        );
-        // Do not null out archiveUrl if unlink failed unexpectedly so next sweep retries
-        continue;
+    let failedToUnlink = false;
+    for (const archiveUrl of archiveUrls) {
+      try {
+        const absPath = resolveStorageKey(archiveUrl);
+        await fs.unlink(absPath);
+        removedArchiveKeys.push(archiveUrl);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code !== "ENOENT") {
+          errors.push(
+            `Failed to unlink expired archive "${archiveUrl}" for job ${job.id}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+          // Do not null out archive URLs if unlink failed unexpectedly so next sweep retries
+          failedToUnlink = true;
+        }
       }
     }
+
+    if (failedToUnlink) continue;
 
     await db
       .update(exportJobs)
       .set({
         archiveUrl: null,
+        archiveUrls: null,
         updatedAt: now,
       })
       .where(eq(exportJobs.id, job.id));
@@ -269,14 +280,15 @@ export async function cleanupOrphanedExportFiles(
   const now = options.now ?? new Date();
 
   const activeRows = await db
-    .select({ archiveUrl: exportJobs.archiveUrl })
+    .select({
+      archiveUrl: exportJobs.archiveUrl,
+      archiveUrls: exportJobs.archiveUrls,
+    })
     .from(exportJobs)
     .where(and(gt(exportJobs.expiresAt, now), isNotNull(exportJobs.archiveUrl)));
 
   const referencedKeys = new Set<string>(
-    activeRows
-      .map((row) => row.archiveUrl)
-      .filter((key): key is string => Boolean(key)),
+    activeRows.flatMap((row) => resolveExportArchiveUrls(row)),
   );
 
   return pruneOrphanedExportFilesOnDisk(referencedKeys, {
