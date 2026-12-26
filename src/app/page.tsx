@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LogoMark } from "@/components/brand/Logo";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -73,9 +74,7 @@ export default function Home() {
             href="/"
             className="flex items-center gap-2.5 rounded-base text-lg font-heading tracking-tight focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            <span className="flex size-9 items-center justify-center rounded-base border-2 border-border bg-main text-sm font-heading text-main-foreground shadow-shadow">
-              C
-            </span>
+            <LogoMark className="size-9" />
             <span>CertifiCat</span>
           </Link>
           <nav aria-label="Primary" className="flex items-center gap-2 sm:gap-3">

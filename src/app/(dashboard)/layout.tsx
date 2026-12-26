@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { LogoMark } from "@/components/brand/Logo";
 import { Badge } from "@/components/ui/badge";
 import { getCurrentSession } from "@/server/auth-guard";
 
@@ -20,9 +21,7 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
             href="/dashboard"
             className="flex items-center gap-2.5 rounded-base text-base font-heading tracking-tight focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            <span className="flex size-8 items-center justify-center rounded-base border-2 border-border bg-main text-xs font-heading text-main-foreground shadow-shadow">
-              C
-            </span>
+            <LogoMark className="size-8" />
             <span>CertifiCat</span>
           </Link>
           <div className="flex flex-wrap items-center gap-3">

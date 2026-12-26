@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { LogoMark } from "@/components/brand/Logo";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
@@ -9,9 +10,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         href="/"
         className="flex items-center gap-2.5 rounded-base text-lg font-heading tracking-tight focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
-        <span className="flex size-9 items-center justify-center rounded-base border-2 border-border bg-main text-sm font-heading text-main-foreground shadow-shadow">
-          C
-        </span>
+        <LogoMark className="size-9" />
         <span>CertifiCat</span>
       </Link>
       <Card className="w-full max-w-md">
