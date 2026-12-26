@@ -391,3 +391,123 @@ export function resolveImageSrc(content: string | null | undefined): string | nu
 
   return encodedKey ? `/api/storage/${encodedKey}` : null;
 }
+
+export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+export interface ResizeGeometryInput {
+  origin: LayerGeometry;
+  handle: ResizeHandle;
+  /** Pointer X movement already converted to intrinsic canvas pixels (`dx / scale`). */
+  deltaX: number;
+  /** Pointer Y movement already converted to intrinsic canvas pixels (`dy / scale`). */
+  deltaY: number;
+  /** Layer rotation in degrees (default `0`). */
+  rotationDeg?: number;
+  /** Lock aspect ratio when resizing from a corner handle. */
+  preserveAspectRatio?: boolean;
+  /** Minimum allowed intrinsic width/height in pixels (default `20`). */
+  minSize?: number;
+}
+
+const DEFAULT_MIN_LAYER_SIZE_PX = 20;
+
+export function isCornerResizeHandle(handle: ResizeHandle): boolean {
+  return (
+    handle === "nw" ||
+    handle === "ne" ||
+    handle === "sw" ||
+    handle === "se"
+  );
+}
+
+/**
+ * Computes the next intrinsic `{ posX, posY, width, height }` for a layer being
+ * resized via one of the 8 canvas handles, keeping the opposite edge/corner
+ * anchored even when the layer is rotated or aspect-ratio locked.
+ */
+export function computeResizedLayerGeometry(
+  input: ResizeGeometryInput,
+): LayerGeometry {
+  const { origin, handle, deltaX, deltaY } = input;
+  const minSize = Math.max(1, input.minSize ?? DEFAULT_MIN_LAYER_SIZE_PX);
+  const rotationDeg = input.rotationDeg ?? 0;
+  const rad = (rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  // Project canvas-space pointer delta onto the layer's local X/Y axes.
+  const localDx = deltaX * cos + deltaY * sin;
+  const localDy = -deltaX * sin + deltaY * cos;
+
+  const hasW = handle.includes("w");
+  const hasE = handle.includes("e");
+  const hasN = handle.includes("n");
+  const hasS = handle.includes("s");
+
+  const startWidth = Math.max(minSize, origin.width);
+  const startHeight = Math.max(minSize, origin.height);
+
+  let nextWidth = startWidth;
+  let nextHeight = startHeight;
+
+  if (hasE) {
+    nextWidth = Math.max(minSize, startWidth + localDx);
+  } else if (hasW) {
+    nextWidth = Math.max(minSize, startWidth - localDx);
+  }
+
+  if (hasS) {
+    nextHeight = Math.max(minSize, startHeight + localDy);
+  } else if (hasN) {
+    nextHeight = Math.max(minSize, startHeight - localDy);
+  }
+
+  if (input.preserveAspectRatio && isCornerResizeHandle(handle)) {
+    const aspect = startWidth / startHeight;
+    const scaleX = nextWidth / startWidth;
+    const scaleY = nextHeight / startHeight;
+
+    if (Math.abs(scaleX - 1) >= Math.abs(scaleY - 1)) {
+      nextHeight = nextWidth / aspect;
+    } else {
+      nextWidth = nextHeight * aspect;
+    }
+
+    if (nextWidth < minSize) {
+      nextWidth = minSize;
+      nextHeight = nextWidth / aspect;
+    }
+    if (nextHeight < minSize) {
+      nextHeight = minSize;
+      nextWidth = nextHeight * aspect;
+    }
+  }
+
+  const width = Math.max(minSize, Math.round(nextWidth));
+  const height = Math.max(minSize, Math.round(nextHeight));
+
+  const dw = width - startWidth;
+  const dh = height - startHeight;
+
+  // Local-space displacement of the layer's center that keeps the opposite edge pinned.
+  const localCenterShiftX = hasE ? dw / 2 : hasW ? -dw / 2 : 0;
+  const localCenterShiftY = hasS ? dh / 2 : hasN ? -dh / 2 : 0;
+
+  // Rotate center displacement back to canvas space.
+  const canvasCenterShiftX =
+    localCenterShiftX * cos - localCenterShiftY * sin;
+  const canvasCenterShiftY =
+    localCenterShiftX * sin + localCenterShiftY * cos;
+
+  const originCenterX = origin.posX + startWidth / 2;
+  const originCenterY = origin.posY + startHeight / 2;
+  const nextCenterX = originCenterX + canvasCenterShiftX;
+  const nextCenterY = originCenterY + canvasCenterShiftY;
+
+  return {
+    posX: Math.round(nextCenterX - width / 2),
+    posY: Math.round(nextCenterY - height / 2),
+    width,
+    height,
+  };
+}

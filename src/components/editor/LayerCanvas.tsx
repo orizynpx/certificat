@@ -4,12 +4,33 @@ import { UploadCloudIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { resolvePreviewFontFamily } from "@/lib/editor/fonts";
 import {
+  computeResizedLayerGeometry,
+  isCornerResizeHandle,
   resolveImageSrc,
   sortLayersForRender,
   type LayerElement,
+  type LayerGeometry,
+  type ResizeHandle,
 } from "@/lib/editor/layers";
 import { measureAndLayoutText } from "@/lib/rendering/text-measurement";
 import { cn } from "@/lib/utils";
+
+const RESIZE_HANDLES: ReadonlyArray<{
+  handle: ResizeHandle;
+  label: string;
+  cursor: string;
+  left: string;
+  top: string;
+}> = [
+  { handle: "nw", label: "Resize top-left", cursor: "nwse-resize", left: "0%", top: "0%" },
+  { handle: "n", label: "Resize top", cursor: "ns-resize", left: "50%", top: "0%" },
+  { handle: "ne", label: "Resize top-right", cursor: "nesw-resize", left: "100%", top: "0%" },
+  { handle: "e", label: "Resize right", cursor: "ew-resize", left: "100%", top: "50%" },
+  { handle: "se", label: "Resize bottom-right", cursor: "nwse-resize", left: "100%", top: "100%" },
+  { handle: "s", label: "Resize bottom", cursor: "ns-resize", left: "50%", top: "100%" },
+  { handle: "sw", label: "Resize bottom-left", cursor: "nesw-resize", left: "0%", top: "100%" },
+  { handle: "w", label: "Resize left", cursor: "ew-resize", left: "0%", top: "50%" },
+];
 
 export interface CanvasDropPayload {
   files: File[];
@@ -32,6 +53,7 @@ export interface LayerCanvasProps {
   resolvePlaceholderText: (fieldKey: string | null) => string;
   onSelect: (id: string | null) => void;
   onMoveLayerPosition: (id: string, posX: number, posY: number) => void;
+  onResizeLayer?: (id: string, geometry: LayerGeometry) => void;
   onDropFiles?: (payload: CanvasDropPayload) => void;
 }
 
@@ -59,13 +81,22 @@ export function LayerCanvas({
   resolvePlaceholderText,
   onSelect,
   onMoveLayerPosition,
+  onResizeLayer,
   onDropFiles,
 }: LayerCanvasProps) {
   const stageWrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasBoxRef = useRef<HTMLDivElement | null>(null);
   const dragDepthRef = useRef(0);
-  const [stageWidth, setStageWidth] = useState<number>(800);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: 800,
+    height: 0,
+  });
   const [isDragOver, setIsDragOver] = useState(false);
+  const [resizingState, setResizingState] = useState<{
+    id: string;
+    width: number;
+    height: number;
+  } | null>(null);
 
   useEffect(() => {
     const node = stageWrapperRef.current;
@@ -73,7 +104,10 @@ export function LayerCanvas({
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (entry && entry.contentRect.width > 0) {
-        setStageWidth(entry.contentRect.width);
+        setStageSize({
+          width: entry.contentRect.width,
+          height: entry.contentRect.height,
+        });
       }
     });
     observer.observe(node);
@@ -96,11 +130,16 @@ export function LayerCanvas({
     };
   }, []);
 
-  // Intrinsic pixel coordinate scale factor (Principle IV)
-  const scale = useMemo(
-    () => Math.min(1, Math.max(0.1, (stageWidth - 32) / Math.max(1, canvasWidth))),
-    [stageWidth, canvasWidth],
-  );
+  // Intrinsic pixel coordinate scale factor (Principle IV):
+  // fits cleanly inside both width and available viewport height so the canvas never pushes the page to scroll.
+  const scale = useMemo(() => {
+    const scaleByWidth = (stageSize.width - 32) / Math.max(1, canvasWidth);
+    const scaleByHeight =
+      stageSize.height > 64
+        ? (stageSize.height - 32) / Math.max(1, canvasHeight)
+        : Number.POSITIVE_INFINITY;
+    return Math.min(1, Math.max(0.1, Math.min(scaleByWidth, scaleByHeight)));
+  }, [stageSize.width, stageSize.height, canvasWidth, canvasHeight]);
 
   const visibleLayers = useMemo(
     () => sortLayersForRender(layers).filter((layer) => layer.isVisible),
@@ -131,6 +170,70 @@ export function LayerCanvas({
     };
 
     const handleUp = () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+    };
+
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+  }
+
+  function startResize(
+    event: React.PointerEvent<HTMLButtonElement>,
+    layer: LayerElement,
+    handle: ResizeHandle,
+  ) {
+    event.stopPropagation();
+    event.preventDefault();
+    onSelect(layer.id);
+    if (disabled || layer.isLocked || !onResizeLayer) return;
+
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+    const origin: LayerGeometry = {
+      posX: layer.posX,
+      posY: layer.posY,
+      width: layer.width,
+      height: layer.height,
+    };
+    const isCorner = isCornerResizeHandle(handle);
+
+    setResizingState({
+      id: layer.id,
+      width: Math.round(layer.width),
+      height: Math.round(layer.height),
+    });
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const deltaX = (moveEvent.clientX - startClientX) / scale;
+      const deltaY = (moveEvent.clientY - startClientY) / scale;
+      // Image layers keep aspect ratio from corners by default (hold Shift to stretch freely);
+      // text layers resize freely by default (hold Shift to lock aspect ratio).
+      const preserveAspectRatio = isCorner
+        ? layer.type === "image"
+          ? !moveEvent.shiftKey
+          : moveEvent.shiftKey
+        : false;
+
+      const next = computeResizedLayerGeometry({
+        origin,
+        handle,
+        deltaX,
+        deltaY,
+        rotationDeg: layer.rotation,
+        preserveAspectRatio,
+      });
+
+      setResizingState({
+        id: layer.id,
+        width: next.width,
+        height: next.height,
+      });
+      onResizeLayer(layer.id, next);
+    };
+
+    const handleUp = () => {
+      setResizingState(null);
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
     };
@@ -204,7 +307,7 @@ export function LayerCanvas({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       className={cn(
-        "relative flex min-h-[420px] items-start justify-center overflow-auto rounded-base border-2 border-border bg-background/70 p-4 shadow-shadow transition-colors",
+        "relative flex min-h-[420px] items-center justify-center overflow-auto rounded-base border-2 border-border bg-background/70 p-4 shadow-shadow transition-colors lg:h-full lg:min-h-0 scrollbar",
         isDragOver && "bg-main/15 ring-2 ring-main ring-offset-2",
       )}
     >
@@ -326,11 +429,67 @@ export function LayerCanvas({
                         {line.text}
                       </div>
                     ))}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
+                    </div>
+                  ) : null}
+
+                  {/* Interactive 8-point mouse resize handles on selected unlocked layer */}
+                  {isSelected && !disabled && !layer.isLocked && onResizeLayer ? (
+                    <>
+                      {RESIZE_HANDLES.map(({ handle, label, cursor, left, top }) => {
+                        const handleSizePx = Math.max(10, Math.round(12 / scale));
+                        const borderPx = Math.max(1.5, 2 / scale);
+                        return (
+                          <button
+                            key={handle}
+                            type="button"
+                            aria-label={`${label} (${layer.type === "image" ? "drag corner to scale proportionally, hold Shift to stretch" : "drag to resize"})`}
+                            title={
+                              isCornerResizeHandle(handle) && layer.type === "image"
+                                ? "Drag to resize (keeps aspect ratio; hold Shift to stretch freely)"
+                                : "Drag to resize"
+                            }
+                            onPointerDown={(e) => startResize(e, layer, handle)}
+                            onClick={(e) => e.stopPropagation()}
+                            style={{
+                              position: "absolute",
+                              left,
+                              top,
+                              width: handleSizePx,
+                              height: handleSizePx,
+                              transform: "translate(-50%, -50%)",
+                              borderWidth: borderPx,
+                              borderStyle: "solid",
+                              borderColor: "var(--border)",
+                              backgroundColor: "var(--secondary-background)",
+                              cursor,
+                              zIndex: 30,
+                              touchAction: "none",
+                            }}
+                            className="rounded-[2px] transition-colors hover:bg-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                          />
+                        );
+                      })}
+                      {resizingState?.id === layer.id ? (
+                        <div
+                          aria-live="polite"
+                          style={{
+                            position: "absolute",
+                            left: "50%",
+                            top: "100%",
+                            transform: `translate(-50%, ${Math.round(10 / scale)}px) scale(${1 / scale})`,
+                            transformOrigin: "top center",
+                            zIndex: 40,
+                          }}
+                          className="pointer-events-none whitespace-nowrap rounded-base border-2 border-border bg-main px-2 py-0.5 font-mono text-[11px] font-heading text-main-foreground shadow-shadow"
+                        >
+                          {resizingState.width} × {resizingState.height} px
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+              );
+            })}
         </div>
       </div>
 

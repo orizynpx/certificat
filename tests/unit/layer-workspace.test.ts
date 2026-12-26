@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   computeDropLayerGeometry,
+  computeResizedLayerGeometry,
   createDefaultTextLayer,
   createUploadedImageLayer,
   deriveLayerLabel,
@@ -278,5 +279,66 @@ describe("Unified layer workspace helpers (002 Phase 4, T011/T012)", () => {
     });
     assert.equal(clamped.posX, 0);
     assert.equal(clamped.posY, 0);
+  });
+
+  it("resizes layers from corner and edge handles with aspect-ratio lock and opposite-corner anchoring", () => {
+    const origin = { posX: 100, posY: 80, width: 200, height: 100 };
+
+    // Bottom-right corner with aspect ratio preserved (default for Image layers)
+    const seAspect = computeResizedLayerGeometry({
+      origin,
+      handle: "se",
+      deltaX: 100,
+      deltaY: 10,
+      preserveAspectRatio: true,
+    });
+    assert.deepEqual(seAspect, {
+      posX: 100,
+      posY: 80,
+      width: 300,
+      height: 150,
+    });
+
+    // Top-left corner pins bottom-right corner at (300, 180)
+    const nwPinned = computeResizedLayerGeometry({
+      origin,
+      handle: "nw",
+      deltaX: 50,
+      deltaY: 25,
+      preserveAspectRatio: true,
+    });
+    assert.equal(nwPinned.posX + nwPinned.width, 300);
+    assert.equal(nwPinned.posY + nwPinned.height, 180);
+    assert.equal(nwPinned.width, 150);
+    assert.equal(nwPinned.height, 75);
+
+    // Right edge adjusts width independently and clamps to minSize
+    const edgeE = computeResizedLayerGeometry({
+      origin,
+      handle: "e",
+      deltaX: -500,
+      deltaY: 99,
+      minSize: 20,
+    });
+    assert.deepEqual(edgeE, {
+      posX: 100,
+      posY: 80,
+      width: 20,
+      height: 100,
+    });
+
+    // Top edge adjusts height and shifts posY while pinning bottom edge
+    const edgeN = computeResizedLayerGeometry({
+      origin,
+      handle: "n",
+      deltaX: 0,
+      deltaY: -40,
+    });
+    assert.deepEqual(edgeN, {
+      posX: 100,
+      posY: 40,
+      width: 200,
+      height: 140,
+    });
   });
 });

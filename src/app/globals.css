@@ -177,21 +177,31 @@
   }
 }
   body, .scrollbar {
-    --sb-track-color: #ffffff;
-    --sb-thumb-color: #000000;
+    --sb-track-color: transparent;
+    --sb-thumb-color: color-mix(in oklab, var(--border) 75%, transparent);
+    --sb-thumb-hover-color: var(--main);
 }
   .scrollbar::-webkit-scrollbar {
-    width: 16px;
+    width: 8px;
+    height: 8px;
 }
   .scrollbar::-webkit-scrollbar-track {
     background: var(--sb-track-color);
 }
   .scrollbar::-webkit-scrollbar-thumb {
     background: var(--sb-thumb-color);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+  .scrollbar::-webkit-scrollbar-thumb:hover {
+    background: var(--sb-thumb-hover-color);
+    background-clip: content-box;
 }
 
 @supports not selector(::-webkit-scrollbar) {
   .scrollbar {
+    scrollbar-width: thin;
     scrollbar-color: var(--sb-thumb-color) var(--sb-track-color);
   }
 }

@@ -273,7 +273,7 @@ function CanvasEditorWorkspace({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* Top Unified Editor Toolbar (T017 & T025) */}
       <EditorToolbar
         title={designTitle}
@@ -445,41 +445,46 @@ function CanvasEditorWorkspace({
       ) : null}
 
       {/* Unified Layer Workspace: Layers Panel | Canvas Stage | Inspector & Data Tabs */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)_320px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 pb-1 pr-1 lg:min-h-0 lg:flex-1 lg:grid-cols-[240px_minmax(0,1fr)_320px] lg:overflow-hidden xl:grid-cols-[260px_minmax(0,1fr)_340px]">
         {/* Left: Layers Panel (T014) */}
-        <LayersPanel
-          layers={elements}
-          selectedId={selectedId}
-          disabled={isConflict}
-          announcement={layerAnnouncement}
-          onSelect={(id) => onSelectLayer(id)}
-          onToggleVisible={onToggleVisible}
-          onToggleLock={onToggleLock}
-          onMove={onMoveLayer}
-          onDelete={onDeleteLayer}
-        />
+        <div className="lg:h-full lg:min-h-0 lg:overflow-y-auto lg:pb-1 lg:pr-1 scrollbar">
+          <LayersPanel
+            layers={elements}
+            selectedId={selectedId}
+            disabled={isConflict}
+            announcement={layerAnnouncement}
+            onSelect={(id) => onSelectLayer(id)}
+            onToggleVisible={onToggleVisible}
+            onToggleLock={onToggleLock}
+            onMove={onMoveLayer}
+            onDelete={onDeleteLayer}
+          />
+        </div>
 
         {/* Center: Intrinsic Pixel Canvas Stage with Drag-and-Drop (T016 & T026) */}
-        <LayerCanvas
-          backgroundSrc={backgroundSrc}
-          canvasWidth={canvasWidth}
-          canvasHeight={canvasHeight}
-          layers={elements}
-          selectedId={selectedId}
-          fontLoadRevision={fontLoadRevision}
-          disabled={isConflict}
-          dropDisabled={isConflict || bulkExportOpen || exportStatusOpen}
-          uploadingImage={uploading}
-          resolvePlaceholderText={resolvePlaceholderText}
-          onSelect={onSelectLayer}
-          onMoveLayerPosition={(id, posX, posY) =>
-            onUpdateElement(id, { posX, posY })
-          }
-          onDropFiles={(payload) => void handleDropFiles(payload)}
-        />
+        <div className="lg:h-full lg:min-h-0 lg:pb-1 lg:pr-1">
+          <LayerCanvas
+            backgroundSrc={backgroundSrc}
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight}
+            layers={elements}
+            selectedId={selectedId}
+            fontLoadRevision={fontLoadRevision}
+            disabled={isConflict}
+            dropDisabled={isConflict || bulkExportOpen || exportStatusOpen}
+            uploadingImage={uploading}
+            resolvePlaceholderText={resolvePlaceholderText}
+            onSelect={onSelectLayer}
+            onMoveLayerPosition={(id, posX, posY) =>
+              onUpdateElement(id, { posX, posY })
+            }
+            onResizeLayer={(id, geometry) => onUpdateElement(id, geometry)}
+            onDropFiles={(payload) => void handleDropFiles(payload)}
+          />
+        </div>
 
         {/* Right: Tabbed Inspector & Data Sidebar (T015 & T038) */}
-        <aside className="rounded-base border-2 border-border bg-secondary-background p-3.5 shadow-shadow">
+        <aside className="rounded-base border-2 border-border bg-secondary-background p-3.5 shadow-shadow lg:h-full lg:min-h-0 lg:overflow-y-auto scrollbar">
           <Tabs
             value={sidebarTab}
             onValueChange={(value) => {
@@ -962,9 +967,9 @@ export function CanvasEditor({
 
   return (
     <DatasetProvider orderedFieldKeys={orderedPlaceholderKeys}>
-      <div className="space-y-4">
+      <div className="flex flex-col gap-3 lg:h-[calc(100dvh-8.25rem)] lg:overflow-hidden">
         {showBackToDashboard ? (
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex shrink-0 items-center justify-between gap-4">
             <Button
               type="button"
               variant="neutral"
