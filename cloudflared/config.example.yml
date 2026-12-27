@@ -1,0 +1,9 @@
+# Copy this file to cloudflared/config.yml and replace the placeholders with
+# the tunnel ID and credentials JSON filename from your Cloudflare Tunnel.
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: certificat.example.com
+    service: http://app:3000
+  - service: http_status:404

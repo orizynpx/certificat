@@ -37,6 +37,10 @@ yarn-error.log*
 # local storage volume (development)
 /storage/
 
+# cloudflared tunnel config & credentials (Docker mount)
+/cloudflared/config.yml
+/cloudflared/*.json
+
 # vercel
 .vercel
 
