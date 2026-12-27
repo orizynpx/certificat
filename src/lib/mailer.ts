@@ -9,8 +9,16 @@ export interface SendMailOptions {
 
 let cachedTransporter: Transporter | null = null;
 
+function readEnv(...names: string[]): string | undefined {
+  for (const name of names) {
+    const value = process.env[name]?.trim();
+    if (value) return value;
+  }
+  return undefined;
+}
+
 function getTransporter(): Transporter | null {
-  const host = process.env.SMTP_HOST?.trim();
+  const host = readEnv("AUTH_MAILER_SMTP_HOST", "SMTP_HOST");
   if (!host) {
     return null;
   }
@@ -19,10 +27,15 @@ function getTransporter(): Transporter | null {
     return cachedTransporter;
   }
 
-  const port = Number.parseInt(process.env.SMTP_PORT ?? "587", 10);
-  const secure = process.env.SMTP_SECURE === "true" || port === 465;
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+  const port = Number.parseInt(
+    readEnv("AUTH_MAILER_SMTP_PORT", "SMTP_PORT") ?? "587",
+    10,
+  );
+  const secure =
+    readEnv("AUTH_MAILER_SMTP_SECURE", "SMTP_SECURE") === "true" ||
+    port === 465;
+  const user = readEnv("AUTH_MAILER_USER", "SMTP_USER");
+  const pass = readEnv("AUTH_MAILER_PASS", "SMTP_PASS");
 
   cachedTransporter = nodemailer.createTransport({
     host,
@@ -36,20 +49,29 @@ function getTransporter(): Transporter | null {
 
 /**
  * Sends a transactional email (password reset) via SMTP.
- * When SMTP_HOST is not configured in local development, logs the payload
+ * Reads the documented `AUTH_MAILER_*` variables with `SMTP_*` fallbacks.
+ * When no SMTP host is configured in local development, logs the payload
  * so auth flows remain testable without an external mail server.
  */
 export async function sendTransactionalEmail(
   options: SendMailOptions,
 ): Promise<void> {
+  if (readEnv("AUTH_MAILER_CONSOLE_MODE") === "true") {
+    console.info(
+      `[mailer:console] To: ${options.to} | Subject: ${options.subject}\n${options.text}`,
+    );
+    return;
+  }
+
   const transporter = getTransporter();
   const from =
-    process.env.SMTP_FROM?.trim() ?? "CertifiCat <no-reply@certificat.local>";
+    readEnv("AUTH_MAILER_FROM", "SMTP_FROM") ??
+    "CertifiCat <no-reply@certificat.local>";
 
   if (!transporter) {
     if (process.env.NODE_ENV === "production") {
       throw new Error(
-        "SMTP_HOST is not configured. Configure SMTP environment variables to send transactional emails.",
+        "AUTH_MAILER_SMTP_HOST is not configured. Configure SMTP environment variables, or set AUTH_MAILER_CONSOLE_MODE=true to print emails to the server logs.",
       );
     }
     console.info(

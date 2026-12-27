@@ -79,6 +79,14 @@ The full production stack is defined in `compose.yaml`:
 
    Compose automatically points the app's `DATABASE_URL` at the `db` service and sets `STORAGE_ROOT=/var/lib/certificat/storage`. `NEXT_PUBLIC_APP_URL` is inlined at build time, so rebuild the app image after changing it.
 
+   If you do not have an SMTP server (for example for local/demo deployments), set `AUTH_MAILER_CONSOLE_MODE=true` instead of configuring SMTP. Password reset emails and links are then printed to the app container logs:
+
+   ```env
+   AUTH_MAILER_CONSOLE_MODE=true
+   ```
+
+   Watch the logs with `docker compose logs -f app`, request a password reset, and copy the reset link from the `[mailer:console]` log entry. Do not leave console mode enabled on a real public production server.
+
 2. **Prepare the Cloudflare Tunnel files**
 
    If you do not already have a tunnel, create and route one with `cloudflared`:
