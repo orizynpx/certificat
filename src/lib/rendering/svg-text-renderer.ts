@@ -8,6 +8,7 @@ import type {
   DesignElementType,
 } from "@/db/schema";
 import {
+  getBuiltInWebFont,
   measureTextWithFontFallback,
   type CustomFontByteLoader,
   type CustomFontFormat,
@@ -270,9 +271,305 @@ export async function toResvgFontBuffer(
   return result;
 }
 
-function quoteCssFamily(family: string): string {
-  const escaped = family.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
-  return `'${escaped}'`;
+type GenericFontCategory = "sans-serif" | "serif" | "monospace";
+
+interface SystemFallbackGroupSpec {
+  fallbackName: string;
+  paths: readonly string[];
+}
+
+export interface DiscoveredSystemFallbackFonts {
+  files: string[];
+  sansFamily: string | null;
+  serifFamily: string | null;
+  monoFamily: string | null;
+  defaultFamily: string | null;
+}
+
+const SYSTEM_FALLBACK_CANDIDATES: Record<
+  GenericFontCategory,
+  readonly SystemFallbackGroupSpec[]
+> = {
+  "sans-serif": [
+    // Linux (Debian/Ubuntu/Docker `fonts-liberation`, `fonts-dejavu-core`, `fonts-noto-core`)
+    {
+      fallbackName: "Liberation Sans",
+      paths: [
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Italic.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-BoldItalic.ttf",
+      ],
+    },
+    {
+      fallbackName: "DejaVu Sans",
+      paths: [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
+      ],
+    },
+    {
+      fallbackName: "Noto Sans",
+      paths: [
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+      ],
+    },
+    {
+      fallbackName: "FreeSans",
+      paths: [
+        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+      ],
+    },
+    // Windows
+    {
+      fallbackName: "Arial",
+      paths: [
+        "C:\\Windows\\Fonts\\arial.ttf",
+        "C:\\Windows\\Fonts\\arialbd.ttf",
+        "C:\\Windows\\Fonts\\ariali.ttf",
+        "C:\\Windows\\Fonts\\arialbi.ttf",
+      ],
+    },
+    {
+      fallbackName: "Segoe UI",
+      paths: [
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+        "C:\\Windows\\Fonts\\segoeuib.ttf",
+        "C:\\Windows\\Fonts\\segoeuii.ttf",
+        "C:\\Windows\\Fonts\\segoeuiz.ttf",
+      ],
+    },
+    // macOS
+    {
+      fallbackName: "Arial",
+      paths: [
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf",
+        "/Library/Fonts/Arial.ttf",
+      ],
+    },
+  ],
+  serif: [
+    {
+      fallbackName: "Liberation Serif",
+      paths: [
+        "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSerif-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSerif-Italic.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSerif-BoldItalic.ttf",
+      ],
+    },
+    {
+      fallbackName: "DejaVu Serif",
+      paths: [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-BoldItalic.ttf",
+      ],
+    },
+    {
+      fallbackName: "Georgia",
+      paths: [
+        "C:\\Windows\\Fonts\\georgia.ttf",
+        "C:\\Windows\\Fonts\\georgiab.ttf",
+        "C:\\Windows\\Fonts\\georgiai.ttf",
+        "C:\\Windows\\Fonts\\georgiaz.ttf",
+        "/System/Library/Fonts/Supplemental/Georgia.ttf",
+        "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Georgia Italic.ttf",
+        "/System/Library/Fonts/Supplemental/Georgia Bold Italic.ttf",
+      ],
+    },
+    {
+      fallbackName: "Times New Roman",
+      paths: [
+        "C:\\Windows\\Fonts\\times.ttf",
+        "C:\\Windows\\Fonts\\timesbd.ttf",
+        "C:\\Windows\\Fonts\\timesi.ttf",
+        "C:\\Windows\\Fonts\\timesbi.ttf",
+        "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
+      ],
+    },
+  ],
+  monospace: [
+    {
+      fallbackName: "Liberation Mono",
+      paths: [
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Italic.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-BoldItalic.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationMono-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationMono-Italic.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationMono-BoldItalic.ttf",
+      ],
+    },
+    {
+      fallbackName: "DejaVu Sans Mono",
+      paths: [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Oblique.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-BoldOblique.ttf",
+      ],
+    },
+    {
+      fallbackName: "Courier New",
+      paths: [
+        "C:\\Windows\\Fonts\\cour.ttf",
+        "C:\\Windows\\Fonts\\courbd.ttf",
+        "C:\\Windows\\Fonts\\couri.ttf",
+        "C:\\Windows\\Fonts\\courbi.ttf",
+        "/System/Library/Fonts/Supplemental/Courier New.ttf",
+      ],
+    },
+    {
+      fallbackName: "Consolas",
+      paths: [
+        "C:\\Windows\\Fonts\\consola.ttf",
+        "C:\\Windows\\Fonts\\consolab.ttf",
+        "C:\\Windows\\Fonts\\consolai.ttf",
+        "C:\\Windows\\Fonts\\consolaz.ttf",
+      ],
+    },
+  ],
+};
+
+let cachedSystemFallbackFontsPromise: Promise<DiscoveredSystemFallbackFonts> | null =
+  null;
+let warnedMissingSystemFonts = false;
+
+async function findAvailableCategoryFont(
+  groups: readonly SystemFallbackGroupSpec[],
+): Promise<{ family: string; files: string[] } | null> {
+  for (const group of groups) {
+    const existingFiles: string[] = [];
+    for (const candidatePath of group.paths) {
+      try {
+        await fs.access(candidatePath);
+        existingFiles.push(candidatePath);
+      } catch {
+        // Path not installed on this host
+      }
+    }
+
+    if (existingFiles.length > 0) {
+      let detectedFamily = group.fallbackName;
+      try {
+        const firstBytes = await fs.readFile(existingFiles[0]);
+        const internal = readFontFamiliesFromTtfBytes(
+          new Uint8Array(
+            firstBytes.buffer,
+            firstBytes.byteOffset,
+            firstBytes.byteLength,
+          ),
+        )[0];
+        if (internal) {
+          detectedFamily = internal;
+        }
+      } catch {
+        // Keep known fallbackName
+      }
+      return { family: detectedFamily, files: existingFiles };
+    }
+  }
+  return null;
+}
+
+/**
+ * Discovers installed concrete Sans, Serif, and Monospace `.ttf` font files once
+ * per process so `resvg` reliably renders built-in font families on Linux/Docker,
+ * Windows, and macOS without rescanning the entire OS font directory per row.
+ */
+export function discoverSystemFallbackFonts(): Promise<DiscoveredSystemFallbackFonts> {
+  if (!cachedSystemFallbackFontsPromise) {
+    cachedSystemFallbackFontsPromise = (async () => {
+      const [sans, serif, mono] = await Promise.all([
+        findAvailableCategoryFont(SYSTEM_FALLBACK_CANDIDATES["sans-serif"]),
+        findAvailableCategoryFont(SYSTEM_FALLBACK_CANDIDATES.serif),
+        findAvailableCategoryFont(SYSTEM_FALLBACK_CANDIDATES.monospace),
+      ]);
+
+      const fileSet = new Set<string>();
+      for (const found of [sans, serif, mono]) {
+        if (found) {
+          for (const f of found.files) fileSet.add(f);
+        }
+      }
+
+      const sansFamily = sans?.family ?? null;
+      const serifFamily = serif?.family ?? null;
+      const monoFamily = mono?.family ?? null;
+      const defaultFamily = sansFamily ?? serifFamily ?? monoFamily ?? null;
+
+      return {
+        files: Array.from(fileSet),
+        sansFamily,
+        serifFamily,
+        monoFamily,
+        defaultFamily,
+      };
+    })();
+  }
+  return cachedSystemFallbackFontsPromise;
+}
+
+const GENERIC_CSS_FAMILIES = new Set([
+  "sans-serif",
+  "serif",
+  "monospace",
+  "cursive",
+  "fantasy",
+  "system-ui",
+]);
+
+function formatSvgFontFamilyList(candidates: readonly (string | null | undefined)[]): string {
+  const seen = new Set<string>();
+  const concrete: string[] = [];
+  const generic: string[] = [];
+
+  for (const raw of candidates) {
+    const trimmed = raw?.trim().replace(/^['"]+|['"]+$/g, "");
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    // `@resvg/resvg-js` (usvg) matches multi-family fallback lists reliably when
+    // names are unquoted; only quote if the name itself contains a comma.
+    const formatted = trimmed.includes(",")
+      ? `'${trimmed.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`
+      : trimmed;
+    if (GENERIC_CSS_FAMILIES.has(key)) {
+      generic.push(formatted);
+    } else {
+      concrete.push(formatted);
+    }
+  }
+
+  return [...concrete, ...generic].join(", ") || "sans-serif";
+}
+
+function parseCssFamilyList(cssFontFamily: string): string[] {
+  return cssFontFamily
+    .split(",")
+    .map((part) => part.trim().replace(/^['"]+|['"]+$/g, ""))
+    .filter(Boolean);
 }
 
 /**
@@ -291,14 +588,31 @@ export async function renderTextOverlayPng(
   const safeHeight = Math.max(1, Math.round(input.canvasHeight));
   const parts: string[] = [];
   const loadedFontFiles = new Set<string>();
+  const allowSystemFonts = input.loadSystemFonts ?? true;
+  const systemFallbacks = allowSystemFonts
+    ? await discoverSystemFallbackFonts()
+    : null;
+
+  if (systemFallbacks && systemFallbacks.files.length > 0) {
+    for (const filePath of systemFallbacks.files) {
+      loadedFontFiles.add(filePath);
+    }
+  } else if (allowSystemFonts && !warnedMissingSystemFonts) {
+    warnedMissingSystemFonts = true;
+    console.warn(
+      "[renderTextOverlayPng] No standard system TTF fonts found on this host; falling back to resvg system font scan. Install fontconfig + fonts-liberation / fonts-dejavu-core in Linux containers.",
+    );
+  }
 
   for (const el of input.elements) {
     if (!el.isVisible || el.type === "image") continue;
 
+    const fieldKey = el.fieldKey?.trim() ?? "";
     const text =
       el.type === "placeholder"
-        ? (input.placeholderData[el.fieldKey ?? ""] ??
-          (input.fallbackToFieldToken ? `{${el.fieldKey ?? "field"}}` : ""))
+        ? (input.placeholderData[fieldKey] ??
+          input.placeholderData[el.fieldKey ?? ""] ??
+          (input.fallbackToFieldToken ? `{${fieldKey || "field"}}` : ""))
         : (el.content ?? "");
 
     if (!text) continue;
@@ -324,7 +638,16 @@ export async function renderTextOverlayPng(
       { loadCustomFontBytes: input.loadCustomFontBytes },
     );
 
-    let svgFontFamily = font.cssFontFamily;
+    const builtIn = getBuiltInWebFont(font.resolvedFamily);
+    const category: GenericFontCategory = builtIn?.category ?? "sans-serif";
+    const categoryFallbackFamily =
+      category === "serif"
+        ? (systemFallbacks?.serifFamily ?? systemFallbacks?.defaultFamily)
+        : category === "monospace"
+          ? (systemFallbacks?.monoFamily ?? systemFallbacks?.defaultFamily)
+          : (systemFallbacks?.sansFamily ?? systemFallbacks?.defaultFamily);
+
+    const familyCandidates: Array<string | null | undefined> = [];
 
     if (
       font.source === "custom" &&
@@ -341,12 +664,7 @@ export async function renderTextOverlayPng(
         const fontFilePath = await ensureResvgFontFile(ttfBuffer);
         loadedFontFiles.add(fontFilePath);
 
-        if (internalFamilies.length > 0) {
-          const quotedFamilies = internalFamilies
-            .map(quoteCssFamily)
-            .join(", ");
-          svgFontFamily = `${quotedFamilies}, ${font.cssFontFamily}`;
-        }
+        familyCandidates.push(...internalFamilies);
       } catch (err) {
         console.warn(
           `[renderTextOverlayPng] Failed to prepare custom font "${font.resolvedFamily}", falling back:`,
@@ -354,6 +672,15 @@ export async function renderTextOverlayPng(
         );
       }
     }
+
+    familyCandidates.push(
+      ...parseCssFamilyList(font.cssFontFamily),
+      categoryFallbackFamily,
+      systemFallbacks?.defaultFamily,
+      category,
+    );
+
+    const svgFontFamily = formatSvgFontFamilyList(familyCandidates);
 
     const anchor =
       el.styles.textAlign === "left"
@@ -391,6 +718,9 @@ export async function renderTextOverlayPng(
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${safeWidth}" height="${safeHeight}" viewBox="0 0 ${safeWidth} ${safeHeight}">${parts.join("")}</svg>`;
 
+  const hasConcreteSystemFallbacks = Boolean(
+    systemFallbacks && systemFallbacks.files.length > 0,
+  );
   const resvg = new Resvg(svg, {
     fitTo: {
       mode: "width",
@@ -398,8 +728,19 @@ export async function renderTextOverlayPng(
     },
     font: {
       fontFiles: Array.from(loadedFontFiles),
-      loadSystemFonts: input.loadSystemFonts ?? true,
-      defaultFontFamily: "sans-serif",
+      // When concrete fallback system font files were discovered, skip full OS
+      // directory rescanning on every row for faster bulk exports; otherwise scan OS fonts.
+      loadSystemFonts: allowSystemFonts && !hasConcreteSystemFallbacks,
+      defaultFontFamily: systemFallbacks?.defaultFamily ?? "sans-serif",
+      ...(systemFallbacks?.sansFamily
+        ? { sansSerifFamily: systemFallbacks.sansFamily }
+        : {}),
+      ...(systemFallbacks?.serifFamily
+        ? { serifFamily: systemFallbacks.serifFamily }
+        : {}),
+      ...(systemFallbacks?.monoFamily
+        ? { monospaceFamily: systemFallbacks.monoFamily }
+        : {}),
     },
   });
 
