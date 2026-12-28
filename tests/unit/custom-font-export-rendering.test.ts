@@ -254,4 +254,141 @@ describe("Custom font export rendering via resvg (.ttf & .woff2)", () => {
       "Bulk ZIP export PNG with custom font must differ from fallback export",
     );
   });
+
+  it("renders built-in sans/serif/monospace text visibly into bulk ZIP exports and tolerates padded field keys", async () => {
+    const backgroundBuffer = await sharp({
+      create: {
+        width: 600,
+        height: 240,
+        channels: 4,
+        background: { r: 255, g: 255, b: 255, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const makeTextLayer = (
+      fontFamily: string,
+      posY: number,
+      fieldKey: string,
+    ): TextOverlayElement => ({
+      type: "placeholder",
+      fieldKey,
+      content: null,
+      posX: 40,
+      posY,
+      width: 520,
+      height: 60,
+      rotation: 0,
+      zIndex: posY,
+      isVisible: true,
+      styles: {
+        fontFamily,
+        fontSizePx: 36,
+        fontWeight: 600,
+        color: "#111827",
+        textAlign: "center",
+        verticalAlign: "middle",
+        overflow_behavior: { mode: "shrink_to_fit" },
+      },
+    });
+
+    const bulk = await buildBulkExportZip({
+      backgroundBuffer,
+      canvasWidth: 600,
+      canvasHeight: 240,
+      elements: [
+        makeTextLayer("sans-serif", 20, " recipient_name "),
+        makeTextLayer("Merriweather", 90, "program"),
+        makeTextLayer("JetBrains Mono", 160, "date"),
+      ],
+      rows: [
+        {
+          placeholderData: {
+            recipient_name: "Peserta Uji 00001",
+            program: "Web Engineering",
+            date: "28 Desember 2026",
+          },
+          filenameTokens: { recipient_name: "Peserta Uji 00001" },
+        },
+      ],
+      format: "jpeg",
+      filenamePattern: "{recipient_name}_certificate",
+    });
+
+    const exportedJpeg = await (await JSZip.loadAsync(bulk.zipBuffer))
+      .file("Peserta_Uji_00001_certificate.jpeg")
+      ?.async("nodebuffer");
+    assert.ok(exportedJpeg, "Expected exported JPEG entry inside ZIP");
+
+    // Verify rendered JPEG is NOT a blank white background (dark text pixels must be present)
+    const { data: rawRgb } = await sharp(exportedJpeg)
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    let darkTextPixels = 0;
+    for (let i = 0; i < rawRgb.length; i += 3) {
+      if (rawRgb[i] < 180 && rawRgb[i + 1] < 180 && rawRgb[i + 2] < 180) {
+        darkTextPixels += 1;
+      }
+    }
+    assert.ok(
+      darkTextPixels > 1000,
+      `Expected >1000 rendered text pixels in exported JPEG (got ${darkTextPixels})`,
+    );
+
+    // Verify sans, serif, and monospace render distinct font faces when available
+    const [sansPng, serifPng, monoPng] = await Promise.all([
+      renderTextOverlayPng({
+        canvasWidth: 400,
+        canvasHeight: 100,
+        elements: [makeTextLayer("sans-serif", 20, "recipient_name")],
+        placeholderData: { recipient_name: "Alex Morgan" },
+      }),
+      renderTextOverlayPng({
+        canvasWidth: 400,
+        canvasHeight: 100,
+        elements: [makeTextLayer("serif", 20, "recipient_name")],
+        placeholderData: { recipient_name: "Alex Morgan" },
+      }),
+      renderTextOverlayPng({
+        canvasWidth: 400,
+        canvasHeight: 100,
+        elements: [makeTextLayer("monospace", 20, "recipient_name")],
+        placeholderData: { recipient_name: "Alex Morgan" },
+      }),
+    ]);
+
+    assert.ok(sansPng && serifPng && monoPng);
+    const [sansRaw, serifRaw, monoRaw] = await Promise.all([
+      sharp(sansPng).raw().toBuffer(),
+      sharp(serifPng).raw().toBuffer(),
+      sharp(monoPng).raw().toBuffer(),
+    ]);
+    assert.notEqual(
+      Buffer.compare(sansRaw, serifRaw),
+      0,
+      "Built-in serif export must render distinctly from sans-serif",
+    );
+    assert.notEqual(
+      Buffer.compare(sansRaw, monoRaw),
+      0,
+      "Built-in monospace export must render distinctly from sans-serif",
+    );
+  });
+
+  it("installs system fonts and fontconfig in Dockerfile runner stage for Linux container exports", async () => {
+    const dockerfile = await fs.readFile("Dockerfile", "utf8");
+    assert.match(
+      dockerfile,
+      /fontconfig/,
+      "Dockerfile must install fontconfig for resvg system font discovery",
+    );
+    assert.match(
+      dockerfile,
+      /fonts-liberation|fonts-dejavu-core/,
+      "Dockerfile must install system TrueType font packages so built-in fonts render in Docker",
+    );
+  });
 });
